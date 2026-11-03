@@ -71,6 +71,7 @@
     width: 100%;
     max-width: none;
     margin-inline: 0;
+    padding-inline: 1rem;
   }
 
   .myluna-app main :is(.grid, .flex) > * {
