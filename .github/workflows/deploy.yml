@@ -60,6 +60,7 @@ jobs:
             echo "=== Build Frontend ==="
             cd /mine/myluna.web.id/frontend
             npm ci --include=dev
+            export NEXT_DEPLOYMENT_ID="$(git -C /mine/myluna.web.id rev-parse HEAD)"
             npm run build
             pm2 restart luna-frontend --update-env
 
