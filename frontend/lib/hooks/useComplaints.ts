@@ -102,6 +102,17 @@ export function useCreateComplaint() {
   });
 }
 
+export function usePrintComplaint() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) => complaintsApi.print(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['complaints'] });
+    },
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Gagal menyiapkan print komplen')),
+  });
+}
+
 export function useClaimComplaint() {
   const queryClient = useQueryClient();
 

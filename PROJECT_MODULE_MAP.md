@@ -1,6 +1,12 @@
 # Luna Sistem - Peta Struktur dan Fitur (Backend -> Frontend)
 
-Dokumen ini merangkum arsitektur aktual project berdasarkan kode yang aktif saat ini.
+Dokumen ini merangkum peta modul historis, terutama kondisi Juli 2026.
+
+> Pembaruan 3 November 2026: gunakan [panduan developer](DEVELOPER_GUIDE.md)
+> untuk onboarding dan peta source terbaru. Beberapa detail di bawah sudah
+> tertinggal: tests sudah tersedia, role/modul bertambah, dan mount Tiket Retur
+> serta hubungan Display perlu dibaca dari kode. Hasil build/lint lama adalah
+> bukti historis, bukan hasil pemeriksaan sesi ini.
 
 > Acuan istilah bisnis resmi untuk label, status, toast, dan notifikasi ada di `BUSINESS_TERMS.md`.
 
@@ -400,4 +406,5 @@ Diverifikasi pada 2026-07-07:
 - `frontend npm run lint`: berhasil.
 - `frontend npx tsc --noEmit`: berhasil.
 - `backend npm run lint`: berhasil.
-- `backend npm test`: belum siap karena `backend/tests` belum ada sesuai `jest.config.js`.
+- Pada pemeriksaan Juli, `backend/tests` belum ada. Pada tinjauan November folder
+  tersebut sudah tersedia; hasil tes terkini harus diperiksa ulang.

@@ -1,5 +1,9 @@
 # Luna Sistem Backend
 
+> Developer baru: baca [panduan developer root](../DEVELOPER_GUIDE.md) terlebih
+> dahulu. Detail dan hasil verifikasi Juli di dokumen ini bersifat historis;
+> route/model/middleware aktual menjadi acuan implementasi saat ini.
+
 Backend API untuk Luna Sistem, aplikasi operasional inventaris, penjualan, pelunasan, piutang, approval, audit, dan komplen. Server dibangun dengan Node.js, Express, TypeScript, Sequelize, MySQL, JWT auth, dan Socket.IO.
 
 ## Stack
@@ -211,7 +215,9 @@ Diverifikasi pada 2026-07-04:
 
 - `npm run build`: berhasil.
 - `npm run lint`: berhasil.
-- `npm test`: belum siap karena `jest.config.js` menunjuk ke folder `tests` yang belum ada.
+- Pada Juli folder tests belum ada. Tinjauan 3 November 2026 memastikan folder
+  `tests` sudah tersedia; jalankan `npm test -- --runInBand` untuk hasil terkini
+  setelah memeriksa konfigurasi suite database opt-in.
 
 Catatan: `IMPLEMENTATION_STATUS.md` adalah arsip lama dari fase awal dan tidak boleh dijadikan acuan progres saat ini.
 

@@ -1,5 +1,14 @@
 # Luna Sistem - AI Project Handoff
 
+> Pembaruan onboarding 3 November 2026: mulai dari [README](README.md),
+> [panduan developer](DEVELOPER_GUIDE.md), dan [panduan kerja](AGENTS.md).
+> Bagian lama di bawah adalah konteks historis, bukan inventaris kode terkini.
+> Source sudah mencakup Buku Bank, pinjam barang, feature flag, DEV/ADMIN_ORDER,
+> dan integrasi website. Folder `backend/tests` sudah ada. Mount Tiket Retur,
+> isolasi Display, label Komplen, dan port default perlu dicocokkan dengan source;
+> lihat catatan perbedaan di panduan developer. Hasil verifikasi lama tidak
+> membuktikan kondisi runtime atau produksi saat ini.
+
 Dokumen ini dibuat sebagai konteks cepat untuk AI/developer di session baru. Baca file ini lebih dulu sebelum membuat revisi atau menambah fitur.
 
 ## Ringkasan
@@ -711,7 +720,8 @@ Backend:
 cd backend
 npm run build
 npm run lint
-# Catatan 2026-07-04: backend test belum siap. `npm test` gagal karena folder `backend/tests` belum ada. Jalankan setelah setup test dirapikan.
+# Folder tests sudah ada; periksa suite database opt-in sebelum menjalankan.
+npm test -- --runInBand
 ```
 
 Frontend:

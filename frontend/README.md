@@ -1,5 +1,9 @@
 # Luna Sistem Frontend
 
+> Developer baru: baca [panduan developer root](../DEVELOPER_GUIDE.md) terlebih
+> dahulu. Daftar modul/role dan hasil verifikasi Juli di bawah bersifat historis;
+> cocokkan dengan source saat mengerjakan perubahan.
+
 Frontend web app untuk Luna Sistem. Aplikasi dibangun dengan Next.js App Router, React, TypeScript, React Query, Zustand, Tailwind CSS, Radix UI, dan Socket.IO client.
 
 ## Stack

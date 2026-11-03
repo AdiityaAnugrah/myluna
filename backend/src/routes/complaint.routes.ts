@@ -14,12 +14,13 @@ router.get('/summary', rbac(['USER', 'SUPER_ADMIN', 'ADMIN', 'TCP']), complaintC
 router.post('/', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), uploadComplaintSubmission, validateUploadedFilesContent, complaintController.create);
 router.get('/', rbac(['USER', 'SUPER_ADMIN', 'ADMIN', 'TCP']), complaintController.getAll);
 router.get('/:id', rbac(['USER', 'SUPER_ADMIN', 'ADMIN', 'TCP']), complaintController.getById);
-router.patch('/:id/decision', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.setDecision);
-router.patch('/:id/settlement-deduction', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.recordSettlementDeduction);
-router.patch('/:id/component-shipment', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.processComponentShipment);
-router.post('/:id/convert-to-return', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.convertToReturn);
+router.patch('/:id/decision', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.setDecision);
+router.patch('/:id/settlement-deduction', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.recordSettlementDeduction);
+router.patch('/:id/component-shipment', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.processComponentShipment);
+router.post('/:id/convert-to-return', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.convertToReturn);
+router.patch('/:id/print', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.print);
 router.patch('/:id/claim', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.claim);
-router.patch('/:id/mark-handled', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), complaintController.markHandled);
+router.patch('/:id/mark-handled', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.markHandled);
 router.patch('/:id/request-follow-up', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.requestFollowUp);
 router.patch('/:id/confirm-delivered', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.confirmDelivered);
 router.patch('/:id/close-case', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), complaintController.closeCase);

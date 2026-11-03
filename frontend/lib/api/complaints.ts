@@ -43,6 +43,11 @@ export const complaintsApi = {
     return response.data;
   },
 
+  print: async (id: string) => {
+    const response = await apiClient.patch<ApiResponse<Complaint>>(`/complaints/${id}/print`);
+    return response.data;
+  },
+
   claim: async (id: string) => {
     const response = await apiClient.patch<ApiResponse<Complaint>>(`/complaints/${id}/claim`);
     return response.data;

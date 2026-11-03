@@ -1,5 +1,13 @@
 # Kamus Istilah Bisnis Resmi
 
+> Pembaruan Komplen 3 November 2026: User aktif memilih keputusan dan mengelola
+> progres; TCP/PUSAT hanya melihat detail dan Print. Aksi Terima/Tangani Lagi
+> tidak lagi ditampilkan. Print pertama memulai penanganan, bukan menandai
+> barang terkirim; cetak ulang tidak mengubah progres atau stok. Label UI
+> memakai PUSAT sementara enum database tetap memakai TCP untuk kompatibilitas.
+> Untuk alur terbaru, lihat bagian Komplen pada `DEVELOPER_GUIDE.md`; tabel dan
+> CTA historis di bawah perlu dibaca bersama pembaruan ini.
+
 Dokumen ini menjadi acuan utama untuk istilah bisnis di seluruh sistem:
 
 - backend response message

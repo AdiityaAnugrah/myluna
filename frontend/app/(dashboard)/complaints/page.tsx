@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { jsPDF } from 'jspdf';
 import { useAuthStore } from '@/lib/stores/auth';
 import {
-  useClaimComplaint,
+  usePrintComplaint,
   useCloseComplaintCase,
   useComplaints,
   useConfirmComplaintDelivered,
@@ -56,7 +56,6 @@ import { Complaint, ComplaintResolutionType, ComplaintStatus, ComplaintType, Sal
 import {
   AlertTriangle,
   CalendarDays,
-  CheckCircle2,
   Clock3,
   Eye,
   FileText,
@@ -66,7 +65,6 @@ import {
   MapPin,
   PackageCheck,
   Printer,
-  RotateCcw,
   Search,
   Send,
   UserRound,
@@ -195,7 +193,8 @@ export default function ComplaintsPage() {
   const isDev = role === 'DEV';
   const isAdminView = isAdmin || isSuperAdmin || isDev;
   const canCreate = isUser || isAdmin || isSuperAdmin || isDev;
-  const canTcpProcess = isTcp || isSuperAdmin || isAdmin || isDev;
+  const canTcpPrint = isTcp || isSuperAdmin || isAdmin || isDev;
+  const canManageComplaint = isUser || isSuperAdmin || isAdmin || isDev;
 
   const today = getTodayDateInputValue();
 
@@ -213,8 +212,7 @@ export default function ComplaintsPage() {
   const [complaintPhotos, setComplaintPhotos] = useState<File[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [detailComplaint, setDetailComplaint] = useState<Complaint | null>(null);
-  const [detailMode, setDetailMode] = useState<'view' | 'accept'>('view');
-  const [acceptedComplaintIds, setAcceptedComplaintIds] = useState<Set<string>>(new Set());
+  const printInFlight = useRef(false);
   const [complaintScope, setComplaintScope] = useState<'active' | 'history'>('active');
   const [followUpComplaint, setFollowUpComplaint] = useState<Complaint | null>(null);
   const [followUpReason, setFollowUpReason] = useState('');
@@ -239,7 +237,7 @@ export default function ComplaintsPage() {
   const [complaintSort, setComplaintSort] = useState<ComplaintSort>('urgent');
 
   const createComplaint = useCreateComplaint();
-  const claimComplaint = useClaimComplaint();
+  const printComplaint = usePrintComplaint();
   const confirmDelivered = useConfirmComplaintDelivered();
   const closeComplaintCase = useCloseComplaintCase();
   const completeComplaint = useCompleteComplaint();
@@ -376,80 +374,35 @@ export default function ComplaintsPage() {
     });
   };
 
-  const openComplaintDetail = (complaint: Complaint, mode: 'view' | 'accept' = 'view') => {
-    setDetailComplaint(complaint);
-    setDetailMode(mode);
-  };
+  const openComplaintDetail = (complaint: Complaint) => setDetailComplaint(complaint);
 
-  const handleClaim = (complaint: Complaint) => {
-    claimComplaint.mutate(
-      { id: complaint.id },
-      {
-        onSuccess: () => {
-          setAcceptedComplaintIds((prev) => new Set(prev).add(complaint.id));
-          setDetailComplaint(null);
-          setDetailMode('view');
-          void complaintsQuery.refetch();
-        },
-      }
-    );
-  };
-
-  const handlePrintComplaint = (complaint: Complaint) => {
-    const canPrint =
-      ['ACCEPTED_BY_TCP', 'REPLACEMENT_SHIPPED', 'WAITING_USER_CONFIRMATION', 'WAITING_USER_DELIVERY_CONFIRMATION', 'MONITORING_CUSTOMER_CONFIRMATION', 'COMPLETED'].includes(complaint.status) ||
-      acceptedComplaintIds.has(complaint.id);
-
-    if (!canPrint) {
-      notify.warning('Terima untuk diproses dulu sebelum print');
+  const handlePrintComplaint = async (complaint: Complaint) => {
+    if (printInFlight.current) return;
+    const receipt = complaint.complaintReceiptPdf || complaint.replacementProofDocument;
+    if (!receipt) {
+      notify.error('PDF resi belum tersedia');
       return;
     }
-
-    const pdfUrl = complaint.complaintReceiptPdf
-      ? getImageUrl(complaint.complaintReceiptPdf)
-      : complaint.replacementProofDocument
-        ? getImageUrl(complaint.replacementProofDocument)
-        : '';
-
-    if (pdfUrl) {
-      window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+    // Open synchronously from the click so the browser does not block the tab
+    // after awaiting the API. A blocked popup must not start handling.
+    const printTab = window.open('', '_blank');
+    if (!printTab) {
+      notify.warning('Izinkan popup untuk membuka resi komplen');
       return;
     }
-
-    if (!complaint.salesInformation) {
-      notify.error('PDF resi belum tersedia', {
-        description: 'Data informasi penjualan tidak cukup untuk membuat ulang PDF.',
-      });
-      return;
+    printTab.opener = null;
+    printTab.document.body.textContent = 'Menyiapkan resi komplen...';
+    printInFlight.current = true;
+    try {
+      const result = await printComplaint.mutateAsync({ id: complaint.id });
+      const pdf = result.data.complaintReceiptPdf || result.data.replacementProofDocument;
+      if (!pdf) throw new Error('PDF resi belum tersedia');
+      printTab.location.replace(getImageUrl(pdf));
+    } catch {
+      printTab.close();
+    } finally {
+      printInFlight.current = false;
     }
-
-    const fallbackPdf = createSalesInfoPdf({
-      sale: {
-        id: complaint.saleId,
-        saleNumber: complaint.saleNumberSnapshot,
-        saleDate: complaint.sale?.saleDate || complaint.complaintDate,
-        customerName: complaint.customerNameSnapshot,
-        customerPhone: null,
-        paymentMethod: 'TRANSFER',
-        platform: '-',
-        totalAmount: '0',
-        status: 'PROCESSED',
-        notes: null,
-        createdBy: complaint.createdBy,
-        createdAt: complaint.createdAt,
-        updatedAt: complaint.updatedAt,
-      } as Sale,
-      complaintDate: complaint.complaintDate,
-      reason: complaint.reason,
-      salesInformation: complaint.salesInformation,
-      recipientName: complaint.recipientName || '-',
-      recipientPhone: complaint.recipientPhone || '-',
-      recipientAddress: complaint.recipientAddress || '-',
-      recipientAddressNote: complaint.recipientAddressNote || '',
-    });
-    const objectUrl = URL.createObjectURL(fallbackPdf);
-    window.open(objectUrl, '_blank', 'noopener,noreferrer');
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   };
 
   const handleRequestFollowUp = () => {
@@ -837,12 +790,7 @@ export default function ComplaintsPage() {
             <div className="space-y-4">
               {complaints.map((complaint) => {
                 const receiptPdfPath = complaint.complaintReceiptPdf || complaint.replacementProofDocument;
-                const isAcceptedForPrint =
-                  ['ACCEPTED_BY_TCP', 'REPLACEMENT_SHIPPED', 'WAITING_USER_CONFIRMATION', 'WAITING_USER_DELIVERY_CONFIRMATION', 'MONITORING_CUSTOMER_CONFIRMATION', 'COMPLETED'].includes(complaint.status) ||
-                  acceptedComplaintIds.has(complaint.id);
-                const isPendingReview = complaint.status === 'PENDING_TCP_REVIEW' && !acceptedComplaintIds.has(complaint.id);
-                const isFollowUpRequired = complaint.status === 'FOLLOW_UP_REQUIRED';
-                const canMarkHandled = complaint.status === 'ACCEPTED_BY_TCP';
+                const canMarkHandled = complaint.status === 'ACCEPTED_BY_TCP' && !complaint.resolutionType;
                 const tcpDeadline = getDeadlineInfo(complaint.tcpDeadlineAt);
                 const deliveryDeadline = getDeadlineInfo(complaint.deliveryConfirmDeadlineAt);
                 const customerCheckDeadline = getDeadlineInfo(complaint.customerCheckDeadlineAt);
@@ -1036,72 +984,37 @@ export default function ComplaintsPage() {
                         <div className="rounded-xl border bg-background p-3">
                           <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Aksi</p>
                           <div className="flex flex-col gap-2">
-                        {canTcpProcess && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant={isPendingReview || isFollowUpRequired ? 'default' : 'outline'}
-                              onClick={() => openComplaintDetail(complaint, isPendingReview || isFollowUpRequired ? 'accept' : 'view')}
-                              disabled={claimComplaint.isPending && detailComplaint?.id === complaint.id}
-                              className="justify-center"
-                            >
-                              {isPendingReview ? (
-                                <>
-                                  <CheckCircle2 className="h-4 w-4 mr-1" />
-                                  Terima
-                                </>
-                              ) : isFollowUpRequired ? (
-                                <>
-                                  <RotateCcw className="h-4 w-4 mr-1" />
-                                  Tangani Lagi
-                                </>
-                              ) : (
-                                <>
-                                  <Eye className="h-4 w-4 mr-1" />
-                                  Detail
-                                </>
-                              )}
-                            </Button>
-
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handlePrintComplaint(complaint)}
-                              disabled={!isAcceptedForPrint}
-                              className="justify-center"
-                              title={
-                                !isAcceptedForPrint
-                                  ? 'Terima untuk diproses dulu sebelum print'
-                                  : undefined
-                              }
-                            >
-                              <Printer className="h-4 w-4 mr-1" />
-                              Print
-                            </Button>
-
-                            {['PENDING_TCP_REVIEW', 'ACCEPTED_BY_TCP', 'FOLLOW_UP_REQUIRED'].includes(complaint.status) && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => openDecisionDialog(complaint)}
-                                className="justify-center"
-                              >
-                                Pilih Keputusan
-                              </Button>
-                            )}
-
-                            {canMarkHandled && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => markComplaintHandled.mutate({ id: complaint.id })}
-                                disabled={markComplaintHandled.isPending}
-                                className="justify-center"
-                              >
-                                Tandai Pengganti Dikirim
-                              </Button>
-                            )}
-                          </>
+                        {(canTcpPrint || canManageComplaint) && (
+                          <Button size="sm" variant="outline" onClick={() => openComplaintDetail(complaint)} className="justify-center">
+                            <Eye className="h-4 w-4 mr-1" />Detail
+                          </Button>
+                        )}
+                        {canTcpPrint && (
+                          <Button
+                            size="sm" variant="outline"
+                            onClick={() => void handlePrintComplaint(complaint)}
+                            disabled={!receiptPdfPath || printComplaint.isPending}
+                            className="justify-center"
+                            title="Print pertama memulai penanganan; cetak ulang tidak mengubah progres atau stok"
+                          >
+                            <Printer className="h-4 w-4 mr-1" />
+                            {printComplaint.isPending ? 'Menyiapkan...' : 'Print'}
+                          </Button>
+                        )}
+                        {canManageComplaint && ['PENDING_TCP_REVIEW', 'ACCEPTED_BY_TCP', 'FOLLOW_UP_REQUIRED'].includes(complaint.status) && (
+                          <Button size="sm" variant="outline" onClick={() => openDecisionDialog(complaint)} className="justify-center">
+                            Pilih Keputusan
+                          </Button>
+                        )}
+                        {canManageComplaint && canMarkHandled && (
+                          <Button
+                            size="sm" variant="outline"
+                            onClick={() => markComplaintHandled.mutate({ id: complaint.id })}
+                            disabled={markComplaintHandled.isPending} className="justify-center"
+                            title="Untuk pengiriman legacy yang tidak memakai pencatatan komponen"
+                          >
+                            Tandai Pengganti Dikirim
+                          </Button>
                         )}
                         {canUserConfirm && (
                           <>
@@ -1201,19 +1114,12 @@ export default function ComplaintsPage() {
         onOpenChange={(open) => {
           if (!open) {
             setDetailComplaint(null);
-            setDetailMode('view');
           }
         }}
       >
         <DialogContent className="max-w-3xl max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {detailMode === 'accept'
-                ? detailComplaint?.status === 'FOLLOW_UP_REQUIRED'
-                  ? 'Tangani Lagi'
-                  : 'Terima untuk Diproses'
-                : 'Detail Komplen'}
-            </DialogTitle>
+            <DialogTitle>Detail Komplen</DialogTitle>
             <DialogDescription>
               Periksa detail pesanan, alasan, foto, alamat penerima, dan catatan tindak lanjut sebelum diproses PUSAT.
             </DialogDescription>
@@ -1300,34 +1206,10 @@ export default function ComplaintsPage() {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => {
-                setDetailComplaint(null);
-                setDetailMode('view');
-              }}
+              onClick={() => setDetailComplaint(null)}
             >
               Tutup
             </Button>
-            {detailComplaint &&
-              detailMode === 'accept' &&
-              ['PENDING_TCP_REVIEW', 'FOLLOW_UP_REQUIRED'].includes(detailComplaint.status) && (
-              <Button onClick={() => handleClaim(detailComplaint)} disabled={claimComplaint.isPending}>
-                {claimComplaint.isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Memproses...
-                  </>
-                ) : (
-                  <>
-                    {detailComplaint.status === 'FOLLOW_UP_REQUIRED' ? (
-                      <RotateCcw className="h-4 w-4 mr-2" />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4 mr-2" />
-                    )}
-                    {detailComplaint.status === 'FOLLOW_UP_REQUIRED' ? 'Tangani Lagi' : 'Terima untuk Diproses'}
-                  </>
-                )}
-              </Button>
-            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1395,7 +1277,7 @@ export default function ComplaintsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeDecisionDialog}>Batal</Button>
-            <Button onClick={submitDecisionFlow} disabled={setDecision.isPending || recordDeduction.isPending || processComponent.isPending || convertToReturn.isPending}>Simpan Keputusan</Button>
+            <Button onClick={submitDecisionFlow} disabled={setDecision.isPending || recordDeduction.isPending || processComponent.isPending || convertToReturn.isPending}>{decisionType === 'SEND_COMPONENT' ? 'Kirim & Catat Stok' : decisionType === 'CONVERT_TO_RETURN' ? 'Buat Retur' : decisionType === 'SETTLEMENT_DEDUCTION' ? 'Catat Potongan & Selesaikan' : 'Selesaikan Tanpa Tindakan'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -163,6 +163,23 @@ function requireDecisionAllowed(status: ComplaintStatus) {
   ].includes(status);
 }
 
+// Workflow decisions belong to the submitting user. PUSAT only reads/prints.
+function assertComplaintManager(req: Request, complaint: Complaint) {
+  const role = String(req.user?.roleName || '').toUpperCase();
+  const isAdministrator = ['ADMIN', 'SUPER_ADMIN', 'DEV'].includes(role);
+  const isOwner = isUserLikeRole(role) && complaint.createdBy === req.user?.id;
+  if (!isAdministrator && !isOwner) {
+    throw new AppError('Hanya pembuat komplen atau admin yang dapat mengelola kasus ini', 403);
+  }
+}
+
+function assertDecisionAllowed(req: Request, complaint: Complaint) {
+  assertComplaintManager(req, complaint);
+  if (!requireDecisionAllowed(complaint.status)) {
+    throw new AppError('Komplen sudah diproses; muat ulang sebelum melanjutkan', 409);
+  }
+}
+
 export const complaintController = {
   async getSummary(req: Request, res: Response, next: NextFunction) {
     try {
@@ -531,20 +548,19 @@ export const complaintController = {
   },
 
   async setDecision(req: Request, res: Response, next: NextFunction) {
+    const transaction = await sequelize.transaction();
     try {
       if (!req.user) throw new AppError('Authentication required', 401);
       const decision = String(req.body.resolutionType || '').toUpperCase() as ComplaintResolutionType;
       if (!Object.values(ComplaintResolutionType).includes(decision)) throw new AppError('Keputusan komplen tidak valid', 400);
 
-      const complaint = await Complaint.findByPk(req.params.id);
+      const complaint = await Complaint.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!complaint) throw new AppError('Komplen tidak ditemukan', 404);
-      if (!requireDecisionAllowed(complaint.status)) throw new AppError('Komplen ini tidak bisa dipilih keputusannya', 400);
+      assertDecisionAllowed(req, complaint);
 
       const before = complaint.toJSON();
       await complaint.update({
-        status: ComplaintStatus.ACCEPTED_BY_TCP,
-        reviewedBy: complaint.reviewedBy || req.user.id,
-        reviewedAt: complaint.reviewedAt || new Date(),
+        // Saving a user decision must not pretend that PUSAT has printed it.
         resolutionType: decision,
         resolutionStatus: decision === ComplaintResolutionType.NO_ACTION ? ComplaintResolutionStatus.COMPLETED : ComplaintResolutionStatus.IN_PROGRESS,
         resolutionNotes: String(req.body.resolutionNotes || '').trim() || complaint.resolutionNotes,
@@ -553,25 +569,27 @@ export const complaintController = {
         completedBy: decision === ComplaintResolutionType.NO_ACTION ? req.user.id : complaint.completedBy,
         completedAt: decision === ComplaintResolutionType.NO_ACTION ? new Date() : complaint.completedAt,
         ...(decision === ComplaintResolutionType.NO_ACTION ? { status: ComplaintStatus.COMPLETED } : {}),
-      });
+      }, { transaction });
 
-      await auditService.log({ userId: req.user.id, action: AuditAction.UPDATE, entity: 'ComplaintDecision', entityId: complaint.id, before, after: complaint.toJSON(), ip: req.ip || req.socket.remoteAddress || '', userAgent: req.headers['user-agent'] || '' });
+      await auditService.log({ userId: req.user.id, action: AuditAction.UPDATE, entity: 'ComplaintDecision', entityId: complaint.id, before, after: complaint.toJSON(), ip: req.ip || req.socket.remoteAddress || '', userAgent: req.headers['user-agent'] || '' }, transaction);
+      await transaction.commit();
       socketService.broadcastDataRefresh('complaints');
       return successResponse(res, complaint, 'Keputusan komplen berhasil disimpan', 200);
-    } catch (error) { return next(error); }
+    } catch (error) { if (!(transaction as any).finished) await transaction.rollback(); return next(error); }
   },
 
   async recordSettlementDeduction(req: Request, res: Response, next: NextFunction) {
     const transaction = await sequelize.transaction();
     try {
       if (!req.user) throw new AppError('Authentication required', 401);
-      const complaint = await Complaint.findByPk(req.params.id, { transaction });
+      const complaint = await Complaint.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!complaint) throw new AppError('Komplen tidak ditemukan', 404);
+      assertDecisionAllowed(req, complaint);
       const deductionAmount = Number(req.body.deductionAmount || 0);
       const netReceivedAmount = Number(req.body.netReceivedAmount || 0);
       const deductionReason = String(req.body.deductionReason || '').trim();
-      if (deductionAmount <= 0) throw new AppError('Nominal potongan wajib lebih dari 0', 400);
-      if (netReceivedAmount < 0) throw new AppError('Nominal bersih tidak valid', 400);
+      if (!Number.isFinite(deductionAmount) || deductionAmount <= 0) throw new AppError('Nominal potongan wajib lebih dari 0', 400);
+      if (!Number.isFinite(netReceivedAmount) || netReceivedAmount < 0) throw new AppError('Nominal bersih tidak valid', 400);
       if (deductionReason.length < 5) throw new AppError('Alasan potongan wajib diisi minimal 5 karakter', 400);
 
       const before = complaint.toJSON();
@@ -591,20 +609,21 @@ export const complaintController = {
       socketService.broadcastDataRefresh('settlements');
       socketService.broadcastDataRefresh('finance');
       return successResponse(res, complaint, 'Potongan marketplace komplen berhasil dicatat', 200);
-    } catch (error) { await transaction.rollback(); return next(error); }
+    } catch (error) { if (!(transaction as any).finished) await transaction.rollback(); return next(error); }
   },
 
   async processComponentShipment(req: Request, res: Response, next: NextFunction) {
     const transaction = await sequelize.transaction();
     try {
       if (!req.user) throw new AppError('Authentication required', 401);
-      const complaint = await Complaint.findByPk(req.params.id, { transaction });
+      const complaint = await Complaint.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!complaint) throw new AppError('Komplen tidak ditemukan', 404);
+      assertDecisionAllowed(req, complaint);
       const items = parseComplaintItems(req.body.items);
       if (!items.length) throw new AppError('Minimal 1 komponen/produk wajib dipilih', 400);
       const shippingService = String(req.body.shippingService || '').trim();
       const shippingCost = Number(req.body.shippingCost || 0);
-      if (shippingCost < 0) throw new AppError('Ongkir tidak valid', 400);
+      if (!Number.isFinite(shippingCost) || shippingCost < 0) throw new AppError('Ongkir tidak valid', 400);
 
       const before = complaint.toJSON();
       for (const item of items) {
@@ -612,12 +631,12 @@ export const complaintController = {
         const qty = Number(item.quantity || 0);
         const variantName = String(item.variantName || '').trim() || null;
         if (!productId || !Number.isInteger(qty) || qty <= 0) throw new AppError('Item komponen tidak valid', 400);
-        const product = await Product.findByPk(productId, { transaction });
+        const product = await Product.findByPk(productId, { transaction, lock: transaction.LOCK.UPDATE });
         if (!product) throw new AppError('Produk/komponen tidak ditemukan', 404);
         if (product.stock < qty) throw new AppError(`Stok ${product.name} tidak mencukupi`, 400);
         let variant = null;
         if (variantName) {
-          variant = await ProductVariant.findOne({ where: { productId, value: variantName }, transaction });
+          variant = await ProductVariant.findOne({ where: { productId, value: variantName }, transaction, lock: transaction.LOCK.UPDATE });
           if (!variant) throw new AppError(`Varian ${variantName} tidak ditemukan`, 404);
           if (variant.stock < qty) throw new AppError(`Stok varian ${variantName} tidak mencukupi`, 400);
         }
@@ -638,15 +657,16 @@ export const complaintController = {
       socketService.broadcastDataRefresh('stock');
       socketService.broadcastDataRefresh('expense');
       return successResponse(res, complaint, 'Komponen/pengganti komplen berhasil dikirim', 200);
-    } catch (error) { await transaction.rollback(); return next(error); }
+    } catch (error) { if (!(transaction as any).finished) await transaction.rollback(); return next(error); }
   },
 
   async convertToReturn(req: Request, res: Response, next: NextFunction) {
     const transaction = await sequelize.transaction();
     try {
       if (!req.user) throw new AppError('Authentication required', 401);
-      const complaint = await Complaint.findByPk(req.params.id, { include: [{ model: Sale, as: 'sale', include: [{ model: SaleItem, as: 'items' }] }], transaction });
+      const complaint = await Complaint.findByPk(req.params.id, { include: [{ model: Sale, as: 'sale', include: [{ model: SaleItem, as: 'items' }] }], transaction, lock: transaction.LOCK.UPDATE });
       if (!complaint) throw new AppError('Komplen tidak ditemukan', 404);
+      assertDecisionAllowed(req, complaint);
       if (complaint.linkedReturnId) throw new AppError('Komplen ini sudah pernah dijadikan retur', 400);
       const sale = (complaint as any).sale as Sale | undefined;
       if (!sale) throw new AppError('Data penjualan tidak ditemukan', 404);
@@ -669,81 +689,69 @@ export const complaintController = {
       socketService.broadcastDataRefresh('complaints');
       socketService.broadcastDataRefresh('returns');
       return successResponse(res, { complaint, return: returnRecord }, 'Komplen berhasil dijadikan retur', 200);
-    } catch (error) { await transaction.rollback(); return next(error); }
+    } catch (error) { if (!(transaction as any).finished) await transaction.rollback(); return next(error); }
   },
 
-  async claim(req: Request, res: Response, next: NextFunction) {
+  // A print request records the start of handling, not physical delivery.
+  async print(req: Request, res: Response, next: NextFunction) {
+    const transaction = await sequelize.transaction();
     try {
-      if (!req.user) {
-        throw new AppError('Authentication required', 401);
+      if (!req.user) throw new AppError('Authentication required', 401);
+      if (!['TCP', 'ADMIN', 'SUPER_ADMIN', 'DEV'].includes(req.user.roleName.toUpperCase())) {
+        throw new AppError('Aksi print hanya untuk PUSAT atau admin', 403);
       }
-
-      const { id } = req.params;
-
-      const complaint = await Complaint.findByPk(id);
-      if (!complaint) {
-        throw new AppError('Komplen tidak ditemukan', 404);
+      const complaint = await Complaint.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!complaint) throw new AppError('Komplen tidak ditemukan', 404);
+      if (!complaint.complaintReceiptPdf && !complaint.replacementProofDocument) {
+        throw new AppError('PDF resi komplen belum tersedia', 400);
       }
-
-      if (
-        complaint.status !== ComplaintStatus.PENDING_TCP_REVIEW &&
-        complaint.status !== ComplaintStatus.FOLLOW_UP_REQUIRED
-      ) {
-        throw new AppError('Komplen ini tidak bisa diterima untuk diproses', 400);
+      const startsHandling = [ComplaintStatus.PENDING_TCP_REVIEW, ComplaintStatus.FOLLOW_UP_REQUIRED].includes(complaint.status);
+      if (startsHandling) {
+        const before = complaint.toJSON();
+        await complaint.update({
+          status: ComplaintStatus.ACCEPTED_BY_TCP,
+          reviewedBy: req.user.id, reviewedAt: new Date(), rejectionReason: null,
+        }, { transaction });
+        await auditService.log({ userId: req.user.id, action: AuditAction.UPDATE,
+          entity: 'ComplaintPrint', entityId: complaint.id, before, after: complaint.toJSON(),
+          ip: req.ip || req.socket.remoteAddress || '', userAgent: req.headers['user-agent'] || '',
+        }, transaction);
       }
-
-      const before = complaint.toJSON();
-      const isFollowUp = complaint.status === ComplaintStatus.FOLLOW_UP_REQUIRED;
-      await complaint.update({
-        status: ComplaintStatus.ACCEPTED_BY_TCP,
-        reviewedBy: req.user.id,
-        reviewedAt: new Date(),
-        rejectionReason: null,
-      });
-
-      await auditService.log({
-        userId: req.user.id,
-        action: AuditAction.UPDATE,
-        entity: 'Complaint',
-        entityId: complaint.id,
-        before,
-        after: complaint.toJSON(),
-        ip: req.ip || req.socket.remoteAddress || '',
-        userAgent: req.headers['user-agent'] || '',
-      });
-
-      socketService.emitToUser(complaint.createdBy, 'notification:new', {
-        message: 'Status komplen diperbarui',
-        description: isFollowUp
-          ? `Komplen ${complaint.complaintNumber} sedang ditangani kembali oleh TCP`
-          : `Komplen ${complaint.complaintNumber} sudah diterima untuk diproses TCP`,
-        type: 'INFO',
-      });
-      socketService.broadcastDataRefresh('complaints');
-
-      return successResponse(
-        res,
-        complaint,
-        isFollowUp
-          ? 'Komplen berhasil ditangani kembali oleh TCP'
-          : 'Komplen berhasil diterima untuk diproses TCP',
-        200
-      );
+      await transaction.commit();
+      if (startsHandling) {
+        socketService.emitToUser(complaint.createdBy, 'notification:new', {
+          message: 'Komplen dicetak PUSAT', description: `Komplen ${complaint.complaintNumber} mulai ditangani PUSAT`, type: 'INFO',
+        });
+        socketService.broadcastDataRefresh('complaints');
+      }
+      return successResponse(res, complaint, 'Resi komplen siap dicetak', 200);
     } catch (error) {
+      if (!(transaction as any).finished) await transaction.rollback();
       return next(error);
     }
   },
 
+  // Compatibility for existing clients; new UI only exposes Print.
+  async claim(req: Request, res: Response, next: NextFunction) {
+    return complaintController.print(req, res, next);
+  },
+
   async markHandled(req: Request, res: Response, next: NextFunction) {
+    const transaction = await sequelize.transaction();
     try {
       if (!req.user) {
         throw new AppError('Authentication required', 401);
       }
 
       const { id } = req.params;
-      const complaint = await Complaint.findByPk(id);
+      const complaint = await Complaint.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!complaint) {
         throw new AppError('Komplen tidak ditemukan', 404);
+      }
+
+      assertComplaintManager(req, complaint);
+      if (complaint.resolutionType) {
+        throw new AppError('Gunakan keputusan pengiriman untuk mencatat komponen dan stok', 409);
       }
 
       if (complaint.status !== ComplaintStatus.ACCEPTED_BY_TCP) {
@@ -763,7 +771,7 @@ export const complaintController = {
         shippedBy: req.user.id,
         shippedAt,
         deliveryConfirmDeadlineAt: addCalendarDays(shippedAt, 7),
-      });
+      }, { transaction });
 
       await auditService.log({
         userId: req.user.id,
@@ -774,7 +782,8 @@ export const complaintController = {
         after: complaint.toJSON(),
         ip: req.ip || req.socket.remoteAddress || '',
         userAgent: req.headers['user-agent'] || '',
-      });
+      }, transaction);
+      await transaction.commit();
 
       socketService.emitToUser(complaint.createdBy, 'notification:new', {
         message: 'Pengganti untuk komplen sudah dikirim',
@@ -785,6 +794,7 @@ export const complaintController = {
 
       return successResponse(res, complaint, 'Komplen berhasil ditandai pengganti sudah dikirim dan menunggu konfirmasi barang sampai', 200);
     } catch (error) {
+      if (!(transaction as any).finished) await transaction.rollback();
       return next(error);
     }
   },
@@ -807,11 +817,7 @@ export const complaintController = {
         throw new AppError('Komplen tidak ditemukan', 404);
       }
 
-      const isOwner = complaint.createdBy === req.user.id;
-      const isAdmin = req.user.roleName === 'ADMIN' || req.user.roleName === 'SUPER_ADMIN';
-      if (!isOwner && !isAdmin) {
-        throw new AppError('Anda tidak berwenang meminta tindak lanjut komplen ini', 403);
-      }
+      assertComplaintManager(req, complaint);
 
       if (
         complaint.status !== ComplaintStatus.WAITING_USER_CONFIRMATION &&
@@ -865,11 +871,7 @@ export const complaintController = {
         throw new AppError('Komplen tidak ditemukan', 404);
       }
 
-      const isOwner = complaint.createdBy === req.user.id;
-      const isAdmin = req.user.roleName === 'ADMIN' || req.user.roleName === 'SUPER_ADMIN';
-      if (!isOwner && !isAdmin) {
-        throw new AppError('Anda tidak berwenang mengonfirmasi barang sampai untuk komplen ini', 403);
-      }
+      assertComplaintManager(req, complaint);
 
       if (complaint.status !== ComplaintStatus.WAITING_USER_DELIVERY_CONFIRMATION) {
         throw new AppError('Komplen belum menunggu konfirmasi barang sampai', 400);
@@ -919,11 +921,7 @@ export const complaintController = {
         throw new AppError('Komplen tidak ditemukan', 404);
       }
 
-      const isOwner = complaint.createdBy === req.user.id;
-      const isAdmin = req.user.roleName === 'ADMIN' || req.user.roleName === 'SUPER_ADMIN';
-      if (!isOwner && !isAdmin) {
-        throw new AppError('Anda tidak berwenang menutup kasus komplen ini', 403);
-      }
+      assertComplaintManager(req, complaint);
 
       if (complaint.status !== ComplaintStatus.MONITORING_CUSTOMER_CONFIRMATION) {
         throw new AppError('Kasus komplen belum masuk masa konfirmasi pelanggan', 400);
@@ -970,11 +968,7 @@ export const complaintController = {
         throw new AppError('Komplen tidak ditemukan', 404);
       }
 
-      const isOwner = complaint.createdBy === req.user.id;
-      const isAdmin = req.user.roleName === 'ADMIN' || req.user.roleName === 'SUPER_ADMIN';
-      if (!isOwner && !isAdmin) {
-        throw new AppError('Anda tidak berwenang menyelesaikan komplen ini', 403);
-      }
+      assertComplaintManager(req, complaint);
 
       if (
         complaint.status !== ComplaintStatus.WAITING_USER_CONFIRMATION &&
