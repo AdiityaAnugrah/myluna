@@ -234,7 +234,7 @@ export default function DashboardPage() {
     };
 
     return (
-      <div className="space-y-8 pb-10">
+      <div className="myluna-overview space-y-8 pb-10">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in">
           <div>
@@ -450,7 +450,7 @@ export default function DashboardPage() {
   // Show error state if critical data fails
   if (hasError && !isLoading) {
     return (
-      <div className="space-y-8 pb-10">
+      <div className="myluna-overview space-y-8 pb-10">
         <div className="flex items-center justify-between">
           <h1 className="text-4xl font-extrabold">Dasbor Utama</h1>
           <Button onClick={handleRefresh}>
@@ -467,7 +467,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="myluna-overview space-y-8 pb-10">
       {/* Header Section */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in">
         <div>
@@ -630,7 +630,7 @@ export default function DashboardPage() {
 
       {/* Settlement Stats - Simplified */}
       {user?.role !== 'TCP' && (settlementStatsData as any)?.data && (
-        <Card className="border-none shadow-lg bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 animate-in [animation-delay:450ms]">
+        <Card className="myluna-finance-summary">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Coins className="h-5 w-5 text-blue-600" />
@@ -640,30 +640,30 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border-l-4 border-l-orange-500 border border-orange-200 dark:border-orange-800">
-                <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Omset Penjualan</p>
-                <p className="text-2xl font-bold text-orange-600">
+              <div className="myluna-finance-metric p-4 rounded-lg">
+                <p className="text-sm font-medium text-muted-foreground mb-2">Omset Penjualan</p>
+                <p className="text-2xl font-semibold text-foreground tabular-nums">
                   {formatCurrency(stats.omsetKeseluruhan)}
                 </p>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-2">
                   dari {Math.max(0, ((salesStatsData as any)?.data?.totalSales || 0) - ((salesStatsData as any)?.data?.CANCELLED || 0) - ((salesStatsData as any)?.data?.REJECTED || 0))} transaksi aktif
                 </p>
               </div>
-              <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border-l-4 border-l-blue-500 border border-blue-200 dark:border-blue-800">
-                <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Dana Bersih Diterima</p>
-                <p className="text-2xl font-bold text-blue-600">
+              <div className="myluna-finance-metric p-4 rounded-lg">
+                <p className="text-sm font-medium text-muted-foreground mb-2">Dana Bersih Diterima</p>
+                <p className="text-2xl font-semibold text-foreground tabular-nums">
                   {formatCurrency(parseFloat((settlementStatsData as any).data.totalNet || '0'))}
                 </p>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-2">
                   {(settlementStatsData as any).data.settledCount} sudah lunas
                 </p>
               </div>
-              <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border-l-4 border-l-purple-500 border border-purple-200 dark:border-purple-800">
-                <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Belum Dilunasi</p>
-                <p className="text-2xl font-bold text-purple-600">
+              <div className="myluna-finance-metric p-4 rounded-lg">
+                <p className="text-sm font-medium text-muted-foreground mb-2">Belum Dilunasi</p>
+                <p className="text-2xl font-semibold text-foreground tabular-nums">
                   {formatCurrency(parseFloat((settlementStatsData as any).data.totalPendingAmount || '0'))}
                 </p>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-2">
                   {(settlementStatsData as any).data.pendingCount} transaksi pending
                 </p>
               </div>

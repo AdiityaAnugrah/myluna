@@ -32,37 +32,37 @@ export function Header() {
   const roleLabel = formatRoleLabel(user?.isTestingMode ? (user.originalRole || 'TESTING') : user?.role);
 
   return (
-    <header className="sticky top-0 z-50 flex h-16 items-center justify-between gap-4 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-6 shadow-sm">
+    <header className="myluna-header sticky top-0 z-50 flex min-h-16 shrink-0 items-center justify-between gap-3 border-b px-4 md:px-6">
       {/* Mobile Sidebar Trigger */}
       <Button 
         variant="ghost" 
         size="icon" 
-        className="md:hidden -ml-2" 
+        className="h-11 w-11 shrink-0 md:hidden -ml-2"
         onClick={openMobileNav}
       >
         <Menu className="h-6 w-6" />
         <span className="sr-only">Menu</span>
       </Button>
 
-      <div className="animate-in flex-shrink-0 hidden md:block">
-        <h2 className="text-lg font-bold tracking-tight text-gradient">
+      <div className="myluna-header-title hidden shrink-0 xl:block">
+        <h2 className="text-sm font-semibold tracking-tight text-foreground">
           Sistem Manajemen Lunarea
         </h2>
       </div>
 
       {/* Global Search */}
-      <div className="flex-1 max-w-md mx-4">
+      <div className="myluna-header-search min-w-0 flex-1 max-w-lg">
         <GlobalSearch />
       </div>
 
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-accent transition-all duration-200 focus:outline-none">
+        <DropdownMenuTrigger aria-label={`Akun ${user?.fullName || 'Saya'}`} className="myluna-account flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:px-3">
           <div className="text-right hidden sm:block">
-            <p className="text-sm font-semibold text-foreground">{user?.fullName}</p>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">{roleLabel}</p>
+            <p className="max-w-44 truncate text-sm font-semibold text-foreground">{user?.fullName}</p>
+            <p className="text-xs text-muted-foreground">{roleLabel}</p>
           </div>
-          <Avatar className="h-9 w-9 border-2 border-primary/20 transition-transform hover:scale-105">
-            <AvatarFallback className="bg-primary text-primary-foreground font-bold">
+          <Avatar className="h-9 w-9 border border-border">
+            <AvatarFallback className="bg-accent text-accent-foreground text-xs font-semibold">
               {initials}
             </AvatarFallback>
           </Avatar>

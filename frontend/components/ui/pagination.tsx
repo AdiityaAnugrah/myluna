@@ -31,18 +31,18 @@ export function Pagination({
   const endItem = Math.min(currentPage * itemsPerPage, totalItems);
 
   return (
-    <div className="flex items-center justify-between px-2 py-4">
+    <div className="myluna-pagination flex flex-wrap items-center justify-between gap-4 px-2 py-4">
       <div className="flex items-center gap-2">
-        <p className="text-sm text-gray-700">
+        <p className="text-sm text-muted-foreground">
           Menampilkan <span className="font-medium">{startItem}</span> sampai{' '}
           <span className="font-medium">{endItem}</span> dari{' '}
           <span className="font-medium">{totalItems}</span> hasil
         </p>
       </div>
 
-      <div className="flex items-center gap-6">
+      <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
-          <p className="text-sm text-gray-700">Baris per halaman:</p>
+          <p className="text-sm text-muted-foreground">Baris per halaman:</p>
           <Select
             value={itemsPerPage.toString()}
             onValueChange={(value) => onItemsPerPageChange(Number(value))}
@@ -59,7 +59,7 @@ export function Pagination({
         </div>
 
         <div className="flex items-center gap-2">
-          <p className="text-sm text-gray-700">
+          <p className="text-sm text-muted-foreground">
             Halaman {currentPage} dari {totalPages}
           </p>
           <div className="flex items-center gap-1">
@@ -67,6 +67,7 @@ export function Pagination({
               variant="outline"
               size="sm"
               onClick={() => onPageChange(1)}
+              aria-label="Halaman pertama"
               disabled={currentPage === 1}
               className="h-8 w-8 p-0"
             >
@@ -76,6 +77,7 @@ export function Pagination({
               variant="outline"
               size="sm"
               onClick={() => onPageChange(currentPage - 1)}
+              aria-label="Halaman sebelumnya"
               disabled={currentPage === 1}
               className="h-8 w-8 p-0"
             >
@@ -85,6 +87,7 @@ export function Pagination({
               variant="outline"
               size="sm"
               onClick={() => onPageChange(currentPage + 1)}
+              aria-label="Halaman berikutnya"
               disabled={currentPage === totalPages}
               className="h-8 w-8 p-0"
             >
@@ -94,6 +97,7 @@ export function Pagination({
               variant="outline"
               size="sm"
               onClick={() => onPageChange(totalPages)}
+              aria-label="Halaman terakhir"
               disabled={currentPage === totalPages}
               className="h-8 w-8 p-0"
             >

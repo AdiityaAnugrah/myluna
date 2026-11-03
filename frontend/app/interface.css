@@ -1,0 +1,473 @@
+@media screen {
+  .myluna-app {
+    --primary: #956818;
+    --primary-foreground: #ffffff;
+    --background: #f7f6f2;
+    --foreground: #302c27;
+    --card: #ffffff;
+    --card-foreground: #302c27;
+    --popover: #ffffff;
+    --popover-foreground: #302c27;
+    --muted: #efede7;
+    --muted-foreground: #676157;
+    --secondary: #eeebe4;
+    --secondary-foreground: #464038;
+    --accent: color-mix(in oklab, var(--primary) 10%, white);
+    --accent-foreground: #302c27;
+    --border: #dedbd4;
+    --input: #958e83;
+    --success: #25654f;
+    --success-foreground: #ffffff;
+    --info: #345c8c;
+    --info-foreground: #ffffff;
+    --destructive: #ac3737;
+    background: var(--background);
+    color: var(--foreground);
+    line-height: 1.5;
+  }
+
+  .dark .myluna-app {
+    --primary: #e0bd83;
+    --primary-foreground: #302618;
+    --background: #1c1b19;
+    --foreground: #eeeae3;
+    --card: #242320;
+    --card-foreground: #eeeae3;
+    --popover: #292722;
+    --popover-foreground: #eeeae3;
+    --muted: #302e29;
+    --muted-foreground: #bcb5aa;
+    --secondary: #35312b;
+    --secondary-foreground: #eeeae3;
+    --accent: color-mix(in oklab, var(--primary) 12%, #242320);
+    --accent-foreground: #eeeae3;
+    --border: #45413a;
+    --input: #837c70;
+    --success: #94d6b8;
+    --success-foreground: #183427;
+    --info: #9cbfe8;
+    --info-foreground: #192c44;
+    --destructive: #f0aaa3;
+  }
+
+  [data-theme-color="blue"] .myluna-app { --primary: #315d9b; }
+  [data-theme-color="green"] .myluna-app { --primary: #276a43; }
+  [data-theme-color="violet"] .myluna-app { --primary: #7451a8; }
+  [data-theme-color="orange"] .myluna-app { --primary: #98501c; }
+  [data-theme-color="pink"] .myluna-app { --primary: #a63e70; }
+  [data-theme-color="rose"] .myluna-app { --primary: #aa3e50; }
+  [data-theme-color="amber"] .myluna-app { --primary: #8b6018; }
+  [data-theme-color="slate"] .myluna-app { --primary: #4c5969; }
+  .dark[data-theme-color="blue"] .myluna-app { --primary: #a6c5ef; }
+  .dark[data-theme-color="green"] .myluna-app { --primary: #a2d9b4; }
+  .dark[data-theme-color="violet"] .myluna-app { --primary: #ceb6ec; }
+  .dark[data-theme-color="orange"] .myluna-app { --primary: #e8ba92; }
+  .dark[data-theme-color="pink"] .myluna-app { --primary: #edb2cf; }
+  .dark[data-theme-color="rose"] .myluna-app { --primary: #edb2bb; }
+  .dark[data-theme-color="amber"] .myluna-app { --primary: #e0c083; }
+  .dark[data-theme-color="slate"] .myluna-app { --primary: #bdc8d6; }
+
+  .myluna-app main > div {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .myluna-app main :is(.grid, .flex) > * {
+    min-width: 0;
+  }
+
+  .myluna-app main h1 {
+    margin-bottom: 0.25rem;
+    color: var(--foreground);
+    background: none;
+    font-size: clamp(1.65rem, 2vw, 2.15rem);
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .myluna-app main .text-gradient {
+    background: none;
+    color: var(--foreground);
+  }
+
+  .myluna-app main h1 + p {
+    max-width: 75ch;
+    line-height: 1.7;
+  }
+
+  .myluna-app main [data-slot="card"],
+  .myluna-app .myluna-login-card {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+    color: var(--card-foreground);
+    background-image: none;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .myluna-app main [data-slot="card-header"] {
+    row-gap: 0.5rem;
+    background-image: none;
+  }
+
+  .myluna-app main [data-slot="card"] > :is([data-slot="card-header"], [data-slot="card-content"])[class~="px-0"] {
+    padding-inline: 1.5rem;
+  }
+
+  .myluna-app main [data-slot="card"][class*="border-l-red-"] {
+    border-left-width: 3px;
+    border-left-color: #ac3737;
+    background: color-mix(in oklab, var(--card) 95%, #ac3737);
+  }
+
+  .myluna-app main [data-slot="card-title"] {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.015em;
+    text-transform: none;
+  }
+
+  .myluna-app [data-slot="card-description"],
+  .myluna-app [data-slot="label"] {
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  .myluna-app main :is([class*="bg-gradient-"], [class*="bg-linear-"]) {
+    background-image: none;
+  }
+
+  .myluna-app main :is(.glass, .glass-dark) {
+    background: var(--card);
+    backdrop-filter: none;
+    border-color: var(--border);
+  }
+
+  .myluna-app main :is(.blur-3xl, .blur-2xl)[class~="absolute"] {
+    display: none;
+  }
+
+  .myluna-app main .card-hover,
+  .myluna-app main .card-hover:hover {
+    transform: none;
+    box-shadow: none;
+    transition: border-color 150ms ease;
+  }
+
+  .myluna-app main .animate-in {
+    animation: none;
+  }
+
+  .myluna-app :is([data-slot="button"], [data-slot="input"], [data-slot="select-trigger"]) {
+    min-height: 44px;
+    border-radius: 0.5rem;
+    font-size: 1rem;
+  }
+
+  .myluna-app [data-slot="button"] {
+    box-shadow: none;
+    transition: background-color 150ms, color 150ms, border-color 150ms;
+  }
+
+  .myluna-app [data-slot="button"][data-size^="icon"] {
+    min-width: 44px;
+  }
+
+  .myluna-app [data-slot="button"][class~="p-0"] {
+    min-width: 44px;
+  }
+
+  .myluna-app [data-slot="button"][data-variant="outline"] {
+    background: var(--card);
+    border-color: var(--input);
+  }
+
+  .myluna-app [data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
+    background: var(--muted);
+  }
+
+  .myluna-app :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    background: var(--card);
+    border-color: var(--input);
+    color: var(--foreground);
+    box-shadow: none;
+    transition: border-color 150ms;
+  }
+
+  .myluna-app [data-slot="textarea"] {
+    min-height: 7rem;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+
+  .myluna-app :is(input, textarea)::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+
+  .myluna-app :is(a[href], button, select, summary, label[for], [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]) {
+    cursor: pointer;
+  }
+
+  .myluna-app :is(button, input, textarea, select):disabled,
+  .myluna-app [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  .myluna-app :is(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 3px;
+  }
+
+  .myluna-app :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 16px 48px #00000026;
+  }
+
+  .myluna-app :is([data-slot="dialog-header"], [data-slot="alert-dialog-header"]) {
+    padding-right: 1.75rem;
+    text-align: left;
+  }
+
+  .myluna-app :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.02em;
+  }
+
+  .myluna-app :is([data-slot="dialog-description"], [data-slot="alert-dialog-description"]) {
+    color: var(--muted-foreground);
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  .myluna-app [data-slot="dialog-content"] > [data-slot="dialog-close"] {
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+  }
+
+  .myluna-app :is([data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"]) {
+    border-color: var(--border);
+    border-radius: 0.625rem;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 8px 28px #0000001f;
+  }
+
+  .myluna-app :is([data-slot="select-item"], [data-slot="dropdown-menu-item"]) {
+    min-height: 44px;
+    padding-inline: 0.75rem;
+    border-radius: 0.375rem;
+    font-size: 1rem;
+  }
+
+  .myluna-app [role="tablist"] {
+    display: flex;
+    min-height: 44px;
+    height: auto;
+    max-width: 100%;
+    justify-content: flex-start;
+    gap: 0.25rem;
+    overflow-x: auto;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 0.625rem;
+    background: var(--muted);
+    scrollbar-width: thin;
+  }
+
+  .myluna-app [role="tab"] {
+    min-height: 44px;
+    flex-shrink: 0;
+    padding-inline: 1rem;
+    border-radius: 0.375rem;
+    font-size: 1rem;
+    color: var(--muted-foreground);
+    transition: background-color 150ms, color 150ms;
+  }
+
+  .myluna-app [role="tab"][data-state="active"] {
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 1px 3px #00000012;
+  }
+
+  .myluna-app [data-slot="table-container"] {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .myluna-app main table {
+    font-size: 1rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .myluna-app main th {
+    height: 44px;
+    padding: 0.875rem 1rem;
+    border-color: var(--border);
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .myluna-app main td {
+    padding: 0.875rem 1rem;
+    border-color: var(--border);
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .myluna-app [data-slot="badge"] {
+    min-height: 22px;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    padding: 0.2rem 0.5rem;
+    font-weight: 550;
+  }
+
+  .myluna-app [data-variant="destructive"][data-slot="button"],
+  .myluna-app [data-variant="destructive"][data-slot="badge"] {
+    background: #9c3434;
+    color: #ffffff;
+  }
+
+  .myluna-app main :is(.text-orange-500, .text-orange-600, .text-amber-500, .text-amber-600) { color: #855512; }
+  .myluna-app main :is(.text-blue-500, .text-blue-600, .text-blue-700) { color: #345c8c; }
+  .myluna-app main :is(.text-green-500, .text-green-600, .text-green-700) { color: #25654f; }
+  .myluna-app main :is(.text-red-500, .text-red-600, .text-red-700) { color: #ac3737; }
+  .myluna-app main :is(.text-purple-500, .text-purple-600) { color: #71518b; }
+  .dark .myluna-app main :is(.text-orange-500, .text-orange-600, .text-amber-500, .text-amber-600) { color: #ebc487; }
+  .dark .myluna-app main :is(.text-blue-500, .text-blue-600, .text-blue-700) { color: #9cbfe8; }
+  .dark .myluna-app main :is(.text-green-500, .text-green-600, .text-green-700) { color: #94d6b8; }
+  .dark .myluna-app main :is(.text-red-500, .text-red-600, .text-red-700) { color: #f0aaa3; }
+  .dark .myluna-app main :is(.text-purple-500, .text-purple-600) { color: #c5a7e1; }
+
+  .myluna-app main [data-slot="badge"][class*="bg-green-"],
+  .myluna-app main [data-slot="badge"][class*="bg-emerald-"] {
+    background: #e8f3eb; color: #24583d; border-color: #bdd5c5;
+  }
+  .myluna-app main [data-slot="badge"][class*="bg-red-"] {
+    background: #fbe9e7; color: #8f3030; border-color: #e5bbb7;
+  }
+  .myluna-app main [data-slot="badge"][class*="bg-amber-"],
+  .myluna-app main [data-slot="badge"][class*="bg-yellow-"] {
+    background: #fff1d8; color: #7b4c0c; border-color: #e1c58e;
+  }
+  .myluna-app main [data-slot="badge"][class*="bg-blue-"],
+  .myluna-app main [data-slot="badge"][class*="bg-indigo-"] {
+    background: #e8eff8; color: #2c507e; border-color: #b8cce3;
+  }
+  .dark .myluna-app main [data-slot="badge"][class*="bg-green-"],
+  .dark .myluna-app main [data-slot="badge"][class*="bg-emerald-"] {
+    background: #23392d; color: #b0e1bf; border-color: #4f735b;
+  }
+  .dark .myluna-app main [data-slot="badge"][class*="bg-red-"] {
+    background: #482b2a; color: #f1b8b2; border-color: #86524b;
+  }
+  .dark .myluna-app main [data-slot="badge"][class*="bg-amber-"],
+  .dark .myluna-app main [data-slot="badge"][class*="bg-yellow-"] {
+    background: #3d2f1c; color: #efc687; border-color: #806238;
+  }
+  .dark .myluna-app main [data-slot="badge"][class*="bg-blue-"],
+  .dark .myluna-app main [data-slot="badge"][class*="bg-indigo-"] {
+    background: #253346; color: #a9c8ed; border-color: #506d8e;
+  }
+
+  .myluna-app main :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-slate-400, .text-slate-500, .text-slate-600) {
+    color: var(--muted-foreground);
+  }
+
+  .myluna-app main .text-gray-700 {
+    color: var(--foreground);
+  }
+
+  .myluna-login {
+    min-height: 100dvh;
+  }
+
+  .myluna-app .myluna-login-card {
+    padding-block: 1.5rem 2rem;
+    border-radius: 1rem;
+    box-shadow: 0 8px 32px #302c2708;
+  }
+
+  .myluna-login-card :is([data-slot="card-header"], [data-slot="card-content"]) {
+    padding-inline: 2rem;
+  }
+
+  .myluna-login-card form {
+    padding-top: 0.5rem;
+  }
+
+  .myluna-login-card label {
+    color: var(--foreground);
+    font-size: 1rem;
+    font-weight: 550;
+  }
+
+  .myluna-pagination {
+    border-top: 1px solid var(--border);
+    margin-top: 0.5rem;
+  }
+
+  @media (max-width: 639px) {
+    .myluna-app :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+      font-size: max(16px, 1rem);
+    }
+
+    .myluna-app main [data-slot="card-header"],
+    .myluna-app main [data-slot="card-content"],
+    .myluna-app main [data-slot="card-footer"] {
+      padding-inline: 1.125rem;
+    }
+
+    .myluna-app .myluna-pagination {
+      align-items: flex-start;
+    }
+
+    .myluna-app .myluna-pagination > div:last-child > div:last-child {
+      flex-wrap: wrap;
+    }
+
+    .myluna-app main > div > .flex {
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .myluna-app *,
+    .myluna-app *::before,
+    .myluna-app *::after {
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      transition-duration: 0.01ms;
+      scroll-behavior: auto;
+    }
+  }
+}

@@ -1,0 +1,301 @@
+.myluna-workspace,
+.myluna-navigation {
+  --background: #f7f6f2;
+  --foreground: #302c27;
+  --card: #ffffff;
+  --card-foreground: #302c27;
+  --muted: #efede7;
+  --muted-foreground: #676157;
+  --border: #dedbd4;
+  --input: #958e83;
+  --sidebar: #faf9f6;
+  --sidebar-foreground: #464038;
+  --sidebar-border: #dedbd4;
+  --sidebar-accent: #ede6da;
+  --sidebar-accent-foreground: #463720;
+  --success: #25654f;
+  --destructive: #ac3737;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.dark .myluna-workspace,
+.dark .myluna-navigation {
+  --background: #1c1b19;
+  --foreground: #eeeae3;
+  --card: #242320;
+  --card-foreground: #eeeae3;
+  --muted: #302e29;
+  --muted-foreground: #bcb5aa;
+  --border: #45413a;
+  --input: #837c70;
+  --sidebar: #201f1c;
+  --sidebar-foreground: #d7d1c7;
+  --sidebar-border: #45413a;
+  --sidebar-accent: #39332a;
+  --sidebar-accent-foreground: #f0dbb9;
+  --success: #94d6b8;
+  --destructive: #f0aaa3;
+}
+
+.myluna-navigation {
+  background-color: var(--sidebar);
+  font-size: 1rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.myluna-navigation-link {
+  font-size: 1rem;
+  min-height: 44px;
+}
+
+.myluna-navigation-group > :first-child {
+  font-size: 0.875rem;
+}
+
+.myluna-brand {
+  min-height: 5rem;
+}
+
+.myluna-notification-count {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.myluna-header {
+  min-height: 5rem;
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.myluna-header-title {
+  padding-right: 1.5rem;
+  border-right: 1px solid var(--border);
+}
+
+.myluna-header-title h2 {
+  font-size: 1rem;
+}
+
+.myluna-header-search input {
+  height: 44px;
+  padding-right: 3.5rem;
+  border-radius: 0.5rem;
+  background: var(--background);
+  box-shadow: none;
+  font-size: 0.9375rem;
+}
+
+.myluna-header button,
+.myluna-mobile-drawer button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.myluna-header-search button {
+  width: 44px;
+  right: 0;
+}
+
+.myluna-workspace-main {
+  scrollbar-gutter: auto;
+  padding-inline: 0;
+}
+
+.myluna-overview {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.myluna-overview > :first-child {
+  padding-block: 0.25rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.myluna-overview h1 {
+  color: var(--foreground);
+  background: none;
+  font-size: clamp(1.65rem, 2vw, 2.15rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.myluna-overview h1 + p {
+  max-width: 65ch;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+
+.myluna-overview [data-slot="card"] {
+  min-width: 0;
+  gap: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  background-image: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.myluna-overview [data-slot="card-title"] {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+
+.myluna-overview .text-sm {
+  font-size: 1rem;
+}
+
+.myluna-overview .text-xs {
+  font-size: 0.875rem;
+}
+
+.myluna-overview .tour-dashboard-stats [data-slot="card"] {
+  padding-block: 0;
+  gap: 0;
+}
+
+.myluna-overview .animate-in {
+  animation: none;
+}
+
+.myluna-overview .card-hover,
+.myluna-overview .card-hover:hover {
+  transform: none;
+  box-shadow: none;
+  transition: border-color 150ms ease;
+}
+
+.myluna-overview .tour-dashboard-stats .text-2xl {
+  color: var(--foreground);
+  font-size: clamp(1.7rem, 2vw, 2.125rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.myluna-finance-metric {
+  min-width: 0;
+  background: var(--background);
+}
+
+.myluna-finance-metric .text-2xl {
+  font-size: clamp(1.35rem, 1.8vw, 1.875rem);
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.myluna-overview button {
+  min-height: 44px;
+  border-radius: 0.5rem;
+  box-shadow: none;
+}
+
+.myluna-overview input[type="month"] {
+  min-height: 44px;
+}
+
+.myluna-overview th {
+  background: var(--background);
+  color: var(--muted-foreground);
+}
+
+.myluna-overview td {
+  font-variant-numeric: tabular-nums;
+}
+
+.myluna-overview .text-orange-500,
+.myluna-overview .text-orange-600,
+.myluna-overview .text-amber-500,
+.myluna-overview .text-amber-600 {
+  color: #855512;
+}
+
+.myluna-overview .text-blue-600,
+.myluna-overview .text-blue-700 {
+  color: #345c8c;
+}
+
+.myluna-overview .text-green-600 {
+  color: #25654f;
+}
+
+.dark .myluna-overview .text-orange-500,
+.dark .myluna-overview .text-orange-600,
+.dark .myluna-overview .text-amber-500,
+.dark .myluna-overview .text-amber-600 {
+  color: #ebc487;
+}
+
+.dark .myluna-overview .text-blue-600,
+.dark .myluna-overview .text-blue-700 {
+  color: #9cbfe8;
+}
+
+.dark .myluna-overview .text-green-600 {
+  color: #94d6b8;
+}
+
+.myluna-workspace :is(a[href], button, select, summary, [role="button"], [role="tab"], [role="switch"]),
+.myluna-navigation :is(a[href], button) {
+  cursor: pointer;
+}
+
+.myluna-workspace :is(button, input, select):disabled {
+  cursor: not-allowed;
+}
+
+.myluna-workspace :is(a, button, input, select):focus-visible,
+.myluna-navigation a:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .myluna-header {
+    min-height: 4.5rem;
+    gap: 0.5rem;
+  }
+
+  .myluna-account > div:first-child {
+    display: none;
+  }
+
+  .myluna-overview > :first-child {
+    align-items: stretch;
+    padding-bottom: 1.25rem;
+  }
+
+  .myluna-overview > :first-child > div:last-child {
+    flex-wrap: wrap;
+  }
+
+  .myluna-overview .tour-recent-transactions [data-slot="card-header"] {
+    flex-wrap: wrap;
+  }
+
+  .myluna-overview [data-slot="card-header"] {
+    padding-inline: 1.125rem;
+  }
+
+  .myluna-overview [data-slot="card-content"] {
+    padding-inline: 1.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .myluna-workspace *,
+  .myluna-mobile-drawer,
+  .myluna-navigation * {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}

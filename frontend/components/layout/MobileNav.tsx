@@ -14,7 +14,7 @@ export function MobileNav() {
       {/* Overlay */}
       <div 
         className={cn(
-          "fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm transition-all duration-300 md:hidden",
+          "fixed inset-0 z-[100] bg-black/40 transition-opacity duration-200 md:hidden",
           isMobileNavOpen ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none"
         )}
         onClick={closeMobileNav}
@@ -23,8 +23,8 @@ export function MobileNav() {
       {/* Sidebar Drawer */}
       <div 
         className={cn(
-          "fixed inset-y-0 left-0 z-[100] h-full w-[85%] max-w-xs border-r bg-background p-0 shadow-lg transition-transform duration-300 ease-in-out md:hidden",
-          isMobileNavOpen ? "translate-x-0" : "-translate-x-full"
+          "myluna-mobile-drawer fixed inset-y-0 left-0 z-[100] h-full w-[85%] max-w-xs border-r bg-background p-0 shadow-lg transition-transform duration-200 ease-in-out md:hidden",
+          isMobileNavOpen ? "translate-x-0 visible" : "-translate-x-full invisible"
         )}
       >
         <div className="absolute right-4 top-4 z-[110]">

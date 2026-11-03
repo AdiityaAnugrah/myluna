@@ -138,6 +138,7 @@ export function GlobalSearch() {
         <Input
           ref={inputRef}
           type="search"
+          aria-label="Cari produk atau penjualan"
           placeholder="Cari produk, penjualan... (tekan /)"
           value={query}
           onChange={handleChange}
@@ -149,6 +150,7 @@ export function GlobalSearch() {
             variant="ghost"
             size="sm"
             onClick={handleClear}
+            aria-label="Hapus pencarian"
             className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
           >
             <X className="h-4 w-4" />

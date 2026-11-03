@@ -31,17 +31,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden" suppressHydrationWarning>
+    <div className="myluna-login min-h-screen flex items-center justify-center bg-background px-5 py-10 relative" suppressHydrationWarning>
       {/* Decorative Background Elements */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 rounded-full blur-[120px] animate-pulse" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-orange-500/10 rounded-full blur-[120px] animate-pulse" />
+      <div className="hidden" />
+      <div className="hidden" />
 
-      <Card className="w-full max-w-md glass border-white/10 shadow-2xl animate-in" suppressHydrationWarning>
-        <CardHeader className="space-y-6 pb-8" suppressHydrationWarning>
-          <div className="flex justify-center pt-2">
+      <Card className="myluna-login-card w-full max-w-md" suppressHydrationWarning>
+        <CardHeader className="space-y-5 pb-7" suppressHydrationWarning>
+          <div className="flex justify-start pt-2">
             <Logo size="xl" />
           </div>
-          <CardDescription className="text-center text-base" suppressHydrationWarning>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Masuk ke MyLuna</h1>
+          <CardDescription className="text-left text-base" suppressHydrationWarning>
             Masuk ke akun Anda untuk melanjutkan.
           </CardDescription>
         </CardHeader>
@@ -64,7 +65,7 @@ export default function LoginPage() {
                 id="credential"
                 type="text"
                 placeholder="Masukkan Email atau Username"
-                className="bg-background/50 border-white/10"
+                className="bg-card"
                 {...register('credential')}
                 disabled={loginMutation.isPending}
               />
@@ -80,7 +81,7 @@ export default function LoginPage() {
                   id="password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Masukkan Kata Sandi"
-                  className="bg-background/50 border-white/10 pr-10"
+                  className="bg-card pr-12"
                   {...register('password')}
                   disabled={loginMutation.isPending}
                 />
@@ -106,7 +107,7 @@ export default function LoginPage() {
 
             <Button
               type="submit"
-              className="w-full h-11 text-base font-semibold shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all border-none"
+              className="w-full min-h-11 text-base font-semibold"
               disabled={loginMutation.isPending}
             >
               {loginMutation.isPending ? (

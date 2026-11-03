@@ -68,16 +68,16 @@ export function Sidebar({ isMobile, onScanClick }: SidebarProps) {
 
   return (
     <div className={cn(
-      "flex h-full flex-col bg-sidebar text-sidebar-foreground overflow-y-auto border-r border-sidebar-border",
-      isMobile ? "w-full border-none" : "w-64"
+      "myluna-navigation flex h-full flex-col bg-sidebar text-sidebar-foreground overflow-y-auto border-r border-sidebar-border",
+      isMobile ? "w-full border-none" : "w-60 lg:w-64"
     )}>
-      <div className="flex h-16 items-center justify-center border-b border-sidebar-border shrink-0">
+      <div className="myluna-brand flex h-20 items-center justify-start border-b border-sidebar-border px-6 shrink-0">
         <Logo size="md" />
       </div>
-      <nav className="flex-1 px-3 py-4 space-y-6 tour-sidebar-nav">
+      <nav aria-label="Navigasi utama" className="flex-1 px-3 py-5 space-y-6 tour-sidebar-nav">
         {filteredGroups.map((group) => (
-          <div key={group.title} className="mb-6">
-            <div className="px-3 mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+          <div key={group.title} className="myluna-navigation-group">
+            <div className="px-3 mb-2 text-xs font-medium text-muted-foreground">
               {group.title}
             </div>
             <div className="space-y-1">
@@ -107,19 +107,20 @@ export function Sidebar({ isMobile, onScanClick }: SidebarProps) {
                   <Link
                     key={item.name}
                     href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={onScanClick}
                     className={cn(
-                      'flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-all duration-200 group',
-                      isMobile ? 'text-[12px]' : 'text-sm',
+                      'myluna-navigation-link flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-150 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                      isMobile ? 'text-sm' : 'text-sm',
                       isActive
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.02]'
-                        : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:translate-x-1'
+                        ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                        : 'text-sidebar-foreground font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                     )}
                   >
                     <item.icon className={cn(
-                      "transition-transform group-hover:scale-110",
-                      isMobile ? "h-4 w-4" : "h-5 w-5",
-                      isActive ? "text-primary-foreground" : "text-sidebar-foreground/40 group-hover:text-primary"
+                      "shrink-0",
+                      isMobile ? "h-[18px] w-[18px]" : "h-[18px] w-[18px]",
+                      isActive ? "text-primary" : "text-muted-foreground group-hover:text-sidebar-accent-foreground"
                     )} />
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <span className="truncate">{item.name}</span>
@@ -135,7 +136,7 @@ export function Sidebar({ isMobile, onScanClick }: SidebarProps) {
                       )}
                     </span>
                     {notificationCount > 0 && (
-                      <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white animate-pulse">
+                      <span className="myluna-notification-count flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums">
                         {notificationCount > 99 ? '99+' : notificationCount}
                       </span>
                     )}
