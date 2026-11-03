@@ -17,6 +17,7 @@ import { useUIStore } from '@/lib/stores/ui';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { formatRoleLabel } from '@/lib/utils/roleLabel';
+import { RoleGuide } from '@/components/layout/RoleGuide';
 
 export function Header() {
   const user = useAuthStore((state) => state.user);
@@ -55,6 +56,8 @@ export function Header() {
         <GlobalSearch />
       </div>
 
+      <div className="flex shrink-0 items-center gap-1">
+      <RoleGuide />
       <DropdownMenu>
         <DropdownMenuTrigger aria-label={`Akun ${user?.fullName || 'Saya'}`} className="myluna-account flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:px-3">
           <div className="text-right hidden sm:block">
@@ -86,6 +89,7 @@ export function Header() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      </div>
     </header>
   );
 }
