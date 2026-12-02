@@ -366,7 +366,7 @@ function RequestsTab(props: any) {
   const isTcp = false;
   const selectedProducts = productRows.filter((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId) && !product.hasPendingRequest);
   const selectableProducts = requestForm.type === 'STOCK_OUT'
-    ? selectedProducts
+    ? productRows.filter((product: DisplayProduct) => product.productId && !product.hasPendingRequest && !product.isDiscontinued && (product.displayUsed ?? product.stock) > 0)
     : productRows.filter((product: DisplayProduct) => product.productId && !product.hasPendingRequest && !product.isDiscontinued && (product.displayUsed ?? product.stock) <= 0);
   const toggleProduct = (productId?: string | null) => {
     if (!productId) return;
@@ -404,7 +404,7 @@ function RequestsTab(props: any) {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{requestTitle}</DialogTitle>
-            <DialogDescription>Pilih satu atau beberapa produk yang belum memiliki pengajuan menunggu review, isi alasan singkat, lalu kirim ke Admin.</DialogDescription>
+            <DialogDescription>{requestForm.type === 'STOCK_OUT' ? 'Pilih satu atau beberapa produk yang sedang display dan belum memiliki pengajuan menunggu review untuk diganti.' : 'Pilih satu atau beberapa produk display kosong yang belum memiliki pengajuan menunggu review, isi alasan singkat, lalu kirim ke Admin.'}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-4">
@@ -416,7 +416,7 @@ function RequestsTab(props: any) {
               <Card>
                 <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                   <CardTitle className="text-base">Pilih Produk <Badge variant="secondary" className="ml-2">{selectedProducts.length} dipilih</Badge></CardTitle>
-                  {requestForm.type !== 'STOCK_OUT' && <Button type="button" size="sm" variant="outline" onClick={toggleAll}>{selectedProductIds.length === selectableProducts.length && selectableProducts.length > 0 ? 'Hapus Semua' : 'Pilih Semua'}</Button>}
+                  {selectableProducts.length > 1 && <Button type="button" size="sm" variant="outline" onClick={toggleAll}>{selectableProducts.every((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId)) ? 'Hapus Semua' : 'Pilih Semua'}</Button>}
                 </CardHeader>
                 <CardContent className="max-h-80 overflow-y-auto p-0">
                   <Table>
