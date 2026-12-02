@@ -191,9 +191,11 @@ Role yang muncul pada kode meliputi `SUPER_ADMIN`, `ADMIN`, `USER`, `TCP`,
 - RBAC memberi bypass DEV; featureAccess juga menangani DEV secara khusus.
 - Route Display secara eksplisit mengizinkan USER, ADMIN, SUPER_ADMIN, dan DEV;
   controller memperlakukan DEV sebagai role administrasi untuk review/pengelolaan.
-- Hanya DEV dapat menghapus pengajuan Display berstatus PENDING atau REJECTED;
-  penghapusan menyimpan snapshot ke audit log. APPROVED tidak bisa dihapus karena
-  sudah menghasilkan perubahan slot dan pergerakan stok.
+- Hanya DEV dapat menghapus pengajuan Display. Untuk APPROVED, backend membatalkan
+  delta stok melalui pergerakan koreksi dan menyimpan snapshot/koreksi ke audit log
+  dalam transaksi; penghapusan ditolak jika movement asli tidak unik/tidak cocok,
+  slot hilang, atau pembalikan melampaui batas stok. PENDING/REJECTED cukup dicatat
+  ke audit sebelum dihapus. User dapat mengajukan ulang setelah penghapusan berhasil.
 - Feature flag memeriksa enabled/development/allowedRoles, dengan fallback baca
   lintas modul dan fallback aksi tertentu. SUPER_ADMIN bukan bypass universal di
   middleware featureAccess.

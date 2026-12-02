@@ -456,8 +456,56 @@ export const displayController = {
         lock: transaction.LOCK.UPDATE,
       });
       if (!request) throw new AppError('Pengajuan display tidak ditemukan', 404);
-      if (![DisplayRequestStatus.PENDING, DisplayRequestStatus.REJECTED].includes(request.status)) {
-        throw new AppError('Pengajuan yang sudah disetujui tidak dapat dihapus karena sudah memengaruhi stok display', 409);
+
+      let correction: { stockBefore: number; stockAfter: number; type: DisplayMovementType; quantity: number } | null = null;
+      if (request.status === DisplayRequestStatus.APPROVED) {
+        const originalMovements = await DisplayStockMovement.findAll({
+          where: { reference: `DISPLAY_REQUEST:${request.id}` },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (originalMovements.length !== 1) {
+          throw new AppError('Pergerakan stok asli tidak ditemukan atau tidak unik; pengajuan tidak diubah', 409);
+        }
+
+        const originalMovement = originalMovements[0];
+        if (originalMovement.productId !== request.productId) {
+          throw new AppError('Produk pada pergerakan stok tidak cocok dengan pengajuan; pengajuan tidak diubah', 409);
+        }
+        const slot = await DisplayProduct.findByPk(request.productId, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!slot) throw new AppError('Slot Display tidak ditemukan; pengajuan tidak diubah', 409);
+
+        const appliedDelta = Number(originalMovement.stockAfter) - Number(originalMovement.stockBefore);
+        const stockBefore = Number(slot.stock);
+        const stockAfter = stockBefore - appliedDelta;
+        if (stockAfter < 0 || stockAfter > Number(slot.slotLimit)) {
+          throw new AppError('Dampak stok tidak dapat dibatalkan karena stok Display saat ini sudah berubah. Sesuaikan stok terlebih dahulu.', 409);
+        }
+
+        if (appliedDelta !== 0) {
+          correction = {
+            stockBefore,
+            stockAfter,
+            type: appliedDelta > 0 ? DisplayMovementType.OUT : DisplayMovementType.IN,
+            quantity: Math.abs(appliedDelta),
+          };
+          await createDisplayMovement({
+            slot,
+            type: correction.type,
+            quantity: correction.quantity,
+            stockAfter,
+            reference: `DISPLAY_REQUEST_DELETE:${request.id}`,
+            notes: `Pembatalan dampak stok dari pengajuan Display ${request.id}`,
+            userId: req.user!.id,
+            transaction,
+          });
+          await slot.update({ stock: stockAfter, status: stockAfter > 0 ? 'DISPLAYED' as any : 'STORED' as any }, { transaction });
+        }
+      } else if (![DisplayRequestStatus.PENDING, DisplayRequestStatus.REJECTED].includes(request.status)) {
+        throw new AppError('Status pengajuan tidak dikenali; pengajuan tidak diubah', 409);
       }
 
       await auditService.log({
@@ -465,7 +513,7 @@ export const displayController = {
         action: 'DELETE' as any,
         entity: 'DisplayStockRequest',
         entityId: request.id,
-        before: request.toJSON(),
+        before: { ...request.toJSON(), stockCorrection: correction },
         after: null,
         ip: req.ip || '',
         userAgent: req.get('User-Agent') || '',
