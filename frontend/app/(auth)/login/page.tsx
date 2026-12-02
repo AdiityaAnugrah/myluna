@@ -27,7 +27,7 @@ export default function LoginPage() {
   const loginMutation = useLogin();
 
   const onSubmit = (data: LoginFormData) => {
-    loginMutation.mutate(data);
+    loginMutation.mutate({ ...data, credential: data.credential.trim() });
   };
 
   return (
@@ -64,13 +64,16 @@ export default function LoginPage() {
               <Input
                 id="credential"
                 type="text"
+                autoComplete="username"
                 placeholder="Masukkan Email atau Username"
                 className="bg-card"
+                aria-invalid={!!errors.credential}
+                aria-describedby={errors.credential ? 'credential-error' : undefined}
                 {...register('credential')}
                 disabled={loginMutation.isPending}
               />
               {errors.credential && (
-                <p className="text-xs font-medium text-destructive mt-1">{errors.credential.message}</p>
+                <p id="credential-error" className="text-xs font-medium text-destructive mt-1">{errors.credential.message}</p>
               )}
             </div>
 
@@ -80,8 +83,11 @@ export default function LoginPage() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   placeholder="Masukkan Kata Sandi"
                   className="bg-card pr-12"
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? 'password-error' : undefined}
                   {...register('password')}
                   disabled={loginMutation.isPending}
                 />
@@ -89,6 +95,7 @@ export default function LoginPage() {
                   type="button"
                   variant="ghost"
                   size="sm"
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent text-muted-foreground hover:text-foreground"
                   onClick={() => setShowPassword(!showPassword)}
                 >
@@ -97,11 +104,11 @@ export default function LoginPage() {
                   ) : (
                     <Eye className="h-4 w-4" />
                   )}
-                  <span className="sr-only">Toggle password visibility</span>
+                  <span className="sr-only">{showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}</span>
                 </Button>
               </div>
               {errors.password && (
-                <p className="text-xs font-medium text-destructive mt-1">{errors.password.message}</p>
+                <p id="password-error" className="text-xs font-medium text-destructive mt-1">{errors.password.message}</p>
               )}
             </div>
 

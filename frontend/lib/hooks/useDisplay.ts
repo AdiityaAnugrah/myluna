@@ -74,6 +74,18 @@ export function useReviewDisplayRequest() {
   return useMutation({ mutationFn: ({ id, action, rejectionReason }: { id: string; action: 'approve' | 'reject'; rejectionReason?: string }) => displayApi.reviewRequest(id, { action, rejectionReason }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['display'] }); toast.success('Pengajuan display berhasil diproses'); }, onError: (e) => toast.error(errorMessage(e, 'Gagal memproses pengajuan display')) });
 }
 
+export function useDeleteDisplayRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => displayApi.deleteRequest(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['display'] });
+      toast.success('Pengajuan Display dihapus. User dapat mengajukan kembali.');
+    },
+    onError: (error) => toast.error(errorMessage(error, 'Gagal menghapus pengajuan Display')),
+  });
+}
+
 export function useReviewDisplayRequestsBulk() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ requestNumber, action, rejectionReason }: { requestNumber: string; action: 'approve' | 'reject'; rejectionReason?: string }) => displayApi.reviewRequestsBulk(requestNumber, { action, rejectionReason }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['display'] }); toast.success('Seluruh item pengajuan berhasil diproses'); }, onError: (e) => toast.error(errorMessage(e, 'Gagal memproses formulir pengajuan')) });

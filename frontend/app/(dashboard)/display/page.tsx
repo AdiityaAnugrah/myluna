@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ClipboardList, FileText, History, Loader2, PackageOpen, Printer, RefreshCcw, Search, Truck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, FileText, History, Loader2, PackageOpen, Printer, RefreshCcw, Search, Trash2, Truck, XCircle } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,7 +15,7 @@ import { PreviewableImage } from '@/components/ui/previewable-image';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useCreateDisplayRequest, useCreateDisplayReturn, useDisplayMovements, useDisplayProducts, useDisplayRequests, useDisplayReturnableProducts, useDisplayReturns, useDisplaySummary, useReviewDisplayRequest, useReviewDisplayRequestsBulk, useUpdateDisplayReturnStatus } from '@/lib/hooks/useDisplay';
+import { useCreateDisplayRequest, useCreateDisplayReturn, useDeleteDisplayRequest, useDisplayMovements, useDisplayProducts, useDisplayRequests, useDisplayReturnableProducts, useDisplayReturns, useDisplaySummary, useReviewDisplayRequest, useReviewDisplayRequestsBulk, useUpdateDisplayReturnStatus } from '@/lib/hooks/useDisplay';
 import type { DisplayProduct, DisplayRequestStatus, DisplayReturn, DisplayReturnStatus } from '@/types';
 
 type DisplayTab = 'products' | 'requests' | 'returns' | 'letter' | 'history';
@@ -62,6 +62,7 @@ export default function DisplaySystemPage() {
   const { user } = useAuth();
   const role = user?.isTestingMode ? 'SUPER_ADMIN' : user?.role;
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'DEV';
+  const isDev = role === 'DEV';
   const [activeTab, setActiveTab] = useState<DisplayTab>('products');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -81,6 +82,7 @@ export default function DisplaySystemPage() {
   const movements = useDisplayMovements({ limit: 100 });
   const createRequest = useCreateDisplayRequest();
   const reviewRequest = useReviewDisplayRequest();
+  const deleteRequest = useDeleteDisplayRequest();
   const reviewRequestsBulk = useReviewDisplayRequestsBulk();
   const createReturn = useCreateDisplayReturn();
   const updateReturnStatus = useUpdateDisplayReturnStatus();
@@ -171,7 +173,7 @@ export default function DisplaySystemPage() {
     <Card className="no-print"><CardContent className="grid grid-cols-2 gap-0 p-0 md:grid-cols-4"><Summary title="Produk" value={summary.data?.data?.totalProducts ?? totalProductCount} /><Summary title="Siap Dijual" value={readyToSellCount} /><Summary title="Sedang Display" value={activeDisplayCount} /><Summary title={isAdmin ? 'Perlu Diproses' : 'Menunggu'} value={summary.data?.data?.pendingRequests ?? pendingRequestCount} highlight={(summary.data?.data?.pendingRequests ?? pendingRequestCount) > 0} /></CardContent></Card>
     <div className="no-print flex gap-1 overflow-x-auto rounded-xl border bg-muted/30 p-1">{tabs.filter((tab) => tab.visible !== false).map((tab) => { const Icon = tab.icon; return <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} className={cn('flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors', activeTab === tab.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}><Icon className="h-4 w-4" />{tab.label}{tab.count !== undefined && tab.count > 0 && <span className={cn('rounded-full px-1.5 py-0.5 text-[10px]', activeTab === tab.key ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{tab.count}</span>}</button>; })}</div>
     {activeTab === 'products' && <ProductsTab productRows={productRows} isLoading={products.isLoading} searchInput={searchInput} setSearchInput={setSearchInput} applySearch={applySearch} reset={() => { setSearch(''); setSearchInput(''); setProductPage(1); }} ensureSlotThenRequest={ensureSlotThenRequest} startReturn={startReturn} displayFilter={displayFilter} setDisplayFilter={setDisplayFilter} pagination={productPagination} setPage={setProductPage} setLimit={setProductLimit} />}
-    {activeTab === 'requests' && <RequestsTab isAdmin={isAdmin} showForm={showRequestForm} setShowForm={setShowRequestForm} productRows={productRows} requestForm={requestForm} setRequestForm={setRequestForm} selectedProductIds={selectedProductIds} setSelectedProductIds={setSelectedProductIds} submitRequest={submitRequest} createPending={createRequest.isPending} requestRows={requestRows} reviewRequest={reviewRequest} reviewRequestsBulk={reviewRequestsBulk} requestStatusFilter={requestStatusFilter} setRequestStatusFilter={setRequestStatusFilter} />}
+    {activeTab === 'requests' && <RequestsTab isAdmin={isAdmin} isDev={isDev} showForm={showRequestForm} setShowForm={setShowRequestForm} productRows={productRows} requestForm={requestForm} setRequestForm={setRequestForm} selectedProductIds={selectedProductIds} setSelectedProductIds={setSelectedProductIds} submitRequest={submitRequest} createPending={createRequest.isPending} requestRows={requestRows} reviewRequest={reviewRequest} deleteRequest={deleteRequest} reviewRequestsBulk={reviewRequestsBulk} requestStatusFilter={requestStatusFilter} setRequestStatusFilter={setRequestStatusFilter} />}
     {activeTab === 'returns' && <ReturnsTab isAdmin={isAdmin} isTcp={false} showForm={showReturnForm} setShowForm={setShowReturnForm} productRows={returnableRows} isLoadingProducts={returnableProducts.isLoading} returnRows={returnRows} returnForm={returnForm} setReturnForm={setReturnForm} submitReturn={submitReturn} createPending={createReturn.isPending} setSelectedReturnId={setSelectedReturnId} setActiveTab={setActiveTab} updateReturnStatus={updateReturnStatus} />}
     {activeTab === 'letter' && <div className="space-y-4"><div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between no-print"><div><h2 className="text-lg font-semibold">Surat Jalan Retur Display</h2><p className="text-sm text-muted-foreground">Pilih surat jalan lalu cetak untuk dibawa bersama barang.</p></div><div className="flex gap-2"><select className="h-10 rounded-md border bg-background px-3 text-sm" value={selectedReturn?.id || ''} onChange={(e) => setSelectedReturnId(e.target.value)}>{returnRows.map((item) => <option key={item.id} value={item.id}>{item.letterNumber} - {item.recipientName}</option>)}</select><Button onClick={() => window.print()} disabled={!selectedReturn}><Printer className="mr-2 h-4 w-4" />Cetak</Button></div></div>{selectedReturn ? <LetterTemplate displayReturn={selectedReturn} /> : <Card><CardContent className="py-10 text-center text-muted-foreground">Belum ada surat jalan. Buat Retur Display terlebih dahulu.</CardContent></Card>}</div>}
     {activeTab === 'history' && <HistoryTab movementRows={movementRows} />}
@@ -358,7 +360,7 @@ function ProductsTab({ productRows, isLoading, searchInput, setSearchInput, appl
 }
 
 function RequestsTab(props: any) {
-  const { isAdmin, showForm, setShowForm, productRows, requestForm, setRequestForm, selectedProductIds, setSelectedProductIds, submitRequest, createPending, requestRows, reviewRequest, reviewRequestsBulk, requestStatusFilter, setRequestStatusFilter } = props;
+  const { isAdmin, isDev, showForm, setShowForm, productRows, requestForm, setRequestForm, selectedProductIds, setSelectedProductIds, submitRequest, createPending, requestRows, reviewRequest, deleteRequest, reviewRequestsBulk, requestStatusFilter, setRequestStatusFilter } = props;
   const isTcp = false;
   const selectedProducts = productRows.filter((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId));
   const selectableProducts = requestForm.type === 'STOCK_OUT'
@@ -449,7 +451,7 @@ function RequestsTab(props: any) {
                 <div><div className="font-semibold">{group.requestNumber}</div><div className="text-xs text-muted-foreground">{group.requester?.fullName || group.requester?.username || '-'} · {shortDate(group.createdAt)} · {group.items.length} produk</div></div>
                 <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => { setPrintGroupKey(group.key); setTimeout(() => window.print(), 100); }}><Printer className="mr-1 h-4 w-4" />Cetak</Button>{isAdmin && pendingItems.length > 0 && officialNumber && <><Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => reviewRequestsBulk.mutate({ requestNumber: officialNumber, action: 'approve' })}><CheckCircle2 className="mr-1 h-4 w-4" />Setujui Semua</Button><Button size="sm" variant="outline" className="text-red-700" onClick={() => reviewRequestsBulk.mutate({ requestNumber: officialNumber, action: 'reject', rejectionReason: 'Pengajuan belum sesuai.' })}><XCircle className="mr-1 h-4 w-4" />Tolak Semua</Button></>}</div>
               </div>
-              <div className="mt-3 divide-y rounded-lg border">{group.items.map((request: any) => <div key={request.id} className="flex flex-col gap-2 p-3 md:flex-row md:items-center md:justify-between"><div><div className="text-sm font-medium">{request.product?.sourceProduct?.name || request.product?.name || '-'}</div><div className="text-xs text-muted-foreground">{request.product?.sourceProduct?.sku || request.product?.sku} · {variantSummary(request.product, 'Tanpa varian')}</div></div><div className="flex gap-2">{statusBadge(request.type)}{statusBadge(request.status)}{isAdmin && !officialNumber && request.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => reviewRequest.mutate({ id: request.id, action: 'approve' })}>Setujui</Button>}</div></div>)}</div>
+              <div className="mt-3 divide-y rounded-lg border">{group.items.map((request: any) => <div key={request.id} className="flex flex-col gap-2 p-3 md:flex-row md:items-center md:justify-between"><div><div className="text-sm font-medium">{request.product?.sourceProduct?.name || request.product?.name || '-'}</div><div className="text-xs text-muted-foreground">{request.product?.sourceProduct?.sku || request.product?.sku} · {variantSummary(request.product, 'Tanpa varian')}</div></div><div className="flex flex-wrap items-center gap-2">{statusBadge(request.type)}{statusBadge(request.status)}{isAdmin && !officialNumber && request.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => reviewRequest.mutate({ id: request.id, action: 'approve' })}>Setujui</Button>}{isDev && ['PENDING', 'REJECTED'].includes(request.status) && <Button size="sm" variant="outline" className="text-destructive" disabled={deleteRequest.isPending} onClick={() => { if (window.confirm(`Hapus pengajuan ${request.product?.sourceProduct?.name || request.product?.name || 'Display'}? User dapat mengajukan kembali. Aksi ini tercatat di audit dan tidak dapat dibatalkan.`)) deleteRequest.mutate(request.id); }}><Trash2 className="mr-1 h-4 w-4" />Hapus</Button>}</div></div>)}</div>
             </div>;
           })}
           {requestGroups.length === 0 && <div className="py-8 text-center text-muted-foreground">Belum ada pengajuan display.</div>}

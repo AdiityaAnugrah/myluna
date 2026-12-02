@@ -444,6 +444,42 @@ export const displayController = {
     } catch (error) { await transaction.rollback(); return next(error); }
   },
 
+  async deleteRequest(req: Request, res: Response, next: NextFunction) {
+    const transaction = await sequelize.transaction();
+    try {
+      if (req.user?.roleName?.toUpperCase() !== 'DEV') {
+        throw new AppError('Hanya DEV yang dapat menghapus pengajuan Display', 403);
+      }
+
+      const request = await DisplayStockRequest.findByPk(req.params.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!request) throw new AppError('Pengajuan display tidak ditemukan', 404);
+      if (![DisplayRequestStatus.PENDING, DisplayRequestStatus.REJECTED].includes(request.status)) {
+        throw new AppError('Pengajuan yang sudah disetujui tidak dapat dihapus karena sudah memengaruhi stok display', 409);
+      }
+
+      await auditService.log({
+        userId: req.user!.id,
+        action: 'DELETE' as any,
+        entity: 'DisplayStockRequest',
+        entityId: request.id,
+        before: request.toJSON(),
+        after: null,
+        ip: req.ip || '',
+        userAgent: req.get('User-Agent') || '',
+      }, transaction);
+      await request.destroy({ transaction });
+      await transaction.commit();
+      socketService.emitToAdmins('data:refresh', { entityType: 'DisplayStockRequest', action: 'DELETE', id: request.id });
+      return successResponse(res, { id: request.id }, 'Pengajuan display berhasil dihapus', 200);
+    } catch (error) {
+      await transaction.rollback();
+      return next(error);
+    }
+  },
+
   async reviewRequestsBulk(req: Request, res: Response, next: NextFunction) {
     const transaction = await sequelize.transaction();
     try {

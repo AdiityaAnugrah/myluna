@@ -78,7 +78,7 @@ export function RoleGuide() {
       <BookOpen className="h-5 w-5" />
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[min(80dvh,42rem)] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[min(84dvh,52rem)] overflow-y-auto sm:max-w-4xl lg:max-w-5xl">
         <DialogHeader className="pr-8 text-left">
           <DialogTitle>Panduan MyLuna</DialogTitle>
           <DialogDescription>{guide.intro} · {String(role || 'USER').replaceAll('_', ' ')}</DialogDescription>

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const loginSchema = z.object({
   credential: z.string().min(1, 'Email atau Username wajib diisi'),
-  password: z.string().min(6, 'Kata sandi minimal 6 karakter'),
+  password: z.string().min(1, 'Kata sandi wajib diisi'),
 });
 
 export type LoginFormData = z.infer<typeof loginSchema>;

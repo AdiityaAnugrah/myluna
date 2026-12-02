@@ -27,7 +27,8 @@ async function test() {
     
     for (const username of users) {
         const [results] = await sequelize.query(
-            `SELECT * FROM users WHERE username = '${username}' OR email = '${username}@luna.com' LIMIT 1`
+            'SELECT * FROM users WHERE username = :username OR email = :email LIMIT 1',
+            { replacements: { username, email: `${username}@luna.com` } }
         );
         
         if (results.length === 0) {
@@ -37,10 +38,11 @@ async function test() {
 
         const user = results[0];
         console.log(`Found user: ${user.username} (ID: ${user.id})`);
-        console.log(`Stored Hash: ${user.password.substring(0, 15)}...`);
 
-        const isMatch = await bcrypt.compare('admin123', user.password);
-        console.log(`Testing 'admin123': ${isMatch ? '✅ MATCH' : '❌ MISMATCH'}`);
+        const testPassword = process.env.AUTH_TEST_PASSWORD;
+        if (!testPassword) throw new Error('Set AUTH_TEST_PASSWORD explicitly for this local diagnostic.');
+        const isMatch = await bcrypt.compare(testPassword, user.password);
+        console.log(`Password verification: ${isMatch ? 'MATCH' : 'MISMATCH'}`);
     }
 
   } catch (err) {

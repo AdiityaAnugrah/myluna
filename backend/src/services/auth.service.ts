@@ -28,8 +28,6 @@ export const authService = {
     const isPasswordValid = await user.comparePassword(password);
     if (!isPasswordValid) {
       SecurityLogger.logFailedLogin(user.id, ip, credential);
-      console.log(`[AUTH-DEBUG] Password mismatch for user: ${user.username}`);
-      console.log(`[AUTH-DEBUG] Input: ${password}, Stored Hash: ${user.password.substring(0, 10)}...`);
       throw new UnauthorizedError('Invalid credentials');
     }
 

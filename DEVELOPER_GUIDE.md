@@ -189,6 +189,11 @@ Role yang muncul pada kode meliputi `SUPER_ADMIN`, `ADMIN`, `USER`, `TCP`,
 
 - `rolesWithAdminOrder()` menambahkan `ADMIN_ORDER` ketika daftar RBAC memuat USER.
 - RBAC memberi bypass DEV; featureAccess juga menangani DEV secara khusus.
+- Route Display secara eksplisit mengizinkan USER, ADMIN, SUPER_ADMIN, dan DEV;
+  controller memperlakukan DEV sebagai role administrasi untuk review/pengelolaan.
+- Hanya DEV dapat menghapus pengajuan Display berstatus PENDING atau REJECTED;
+  penghapusan menyimpan snapshot ke audit log. APPROVED tidak bisa dihapus karena
+  sudah menghasilkan perubahan slot dan pergerakan stok.
 - Feature flag memeriksa enabled/development/allowedRoles, dengan fallback baca
   lintas modul dan fallback aksi tertentu. SUPER_ADMIN bukan bypass universal di
   middleware featureAccess.

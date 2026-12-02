@@ -6,7 +6,7 @@ import { displayController } from '../controllers/display.controller';
 const router = Router();
 
 router.use(auth);
-router.use(rbac(['USER', 'ADMIN', 'SUPER_ADMIN']));
+router.use(rbac(['USER', 'ADMIN', 'SUPER_ADMIN', 'DEV']));
 
 router.get('/summary', displayController.summary);
 
@@ -30,6 +30,7 @@ router.get('/requests', displayController.getRequests);
 router.post('/requests', rbac(['USER', 'ADMIN', 'SUPER_ADMIN']), displayController.createRequest);
 router.post('/requests/review-bulk', rbac(['ADMIN', 'SUPER_ADMIN']), displayController.reviewRequestsBulk);
 router.post('/requests/:id/review', rbac(['ADMIN', 'SUPER_ADMIN']), displayController.reviewRequest);
+router.delete('/requests/:id', rbac(['DEV']), displayController.deleteRequest);
 
 router.get('/returns', displayController.getReturns);
 router.post('/returns', rbac(['USER', 'ADMIN', 'SUPER_ADMIN']), displayController.createReturn);
