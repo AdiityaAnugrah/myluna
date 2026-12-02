@@ -239,7 +239,20 @@ export const displayController = {
       if (status) rows = rows.filter((row) => row.status === status);
       const total = rows.length;
       const pagedRows = rows.slice(offset, offset + limitNumber);
-      return successResponse(res, { products: pagedRows, pagination: { total, page: pageNumber, limit: limitNumber, totalPages: Math.ceil(total / limitNumber) } }, 'Produk display berhasil diambil dari data produk asli', 200);
+      const slotIds = pagedRows.map((row) => row.id).filter((id): id is string => Boolean(id));
+      const pendingRequests = slotIds.length
+        ? await DisplayStockRequest.findAll({
+            where: { productId: { [Op.in]: slotIds }, status: DisplayRequestStatus.PENDING },
+            attributes: ['productId'],
+            raw: true,
+          })
+        : [];
+      const pendingSlotIds = new Set(pendingRequests.map((request: any) => request.productId));
+      const productsWithRequestStatus = pagedRows.map((row) => ({
+        ...row,
+        hasPendingRequest: Boolean(row.id && pendingSlotIds.has(row.id)),
+      }));
+      return successResponse(res, { products: productsWithRequestStatus, pagination: { total, page: pageNumber, limit: limitNumber, totalPages: Math.ceil(total / limitNumber) } }, 'Produk display berhasil diambil dari data produk asli', 200);
     } catch (error) { return next(error); }
   },
 

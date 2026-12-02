@@ -958,6 +958,7 @@ export interface DisplayProduct {
   needsDisplayRequest?: boolean;
   canRequestDisplay?: boolean;
   canReturnDisplay?: boolean;
+  hasPendingRequest?: boolean;
   isDiscontinued?: boolean;
   minStock: number;
   estimatedValue?: string | null;

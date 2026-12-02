@@ -303,6 +303,7 @@ function ProductsTab({ productRows, isLoading, searchInput, setSearchInput, appl
                   const hasDisplayStock = used > 0;
                   const isDiscontinued = !!product.isDiscontinued;
                   const isReadyToSell = product.isActive && Number(product.salesStock ?? 0) > 0;
+                  const hasPendingRequest = !!product.hasPendingRequest;
                   return (
                     <TableRow key={product.productId || product.id || product.sku}>
                       <TableCell>
@@ -320,16 +321,17 @@ function ProductsTab({ productRows, isLoading, searchInput, setSearchInput, appl
                           {isDiscontinued && <Badge variant="outline" className="border-red-200 bg-red-100 text-red-800">Tidak Dijual Lagi</Badge>}
                           {isReadyToSell ? <Badge variant="outline" className="border-blue-200 bg-blue-100 text-blue-800">Siap Jual</Badge> : !isDiscontinued && <Badge variant="outline" className="border-slate-200 bg-slate-100 text-slate-700">Stok Jual Kosong</Badge>}
                           {hasDisplayStock ? <Badge variant="outline" className="border-green-200 bg-green-100 text-green-800">Sudah Ada Display</Badge> : <Badge variant="outline" className="bg-orange-100 text-orange-800 border-orange-200">Display Kosong</Badge>}
+                          {hasPendingRequest && <Badge variant="outline" className="border-yellow-200 bg-yellow-100 text-yellow-800">Pengajuan Menunggu</Badge>}
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
                         <Button
                           size="sm"
                           variant={isDiscontinued ? 'destructive' : hasDisplayStock ? 'outline' : 'default'}
-                          disabled={isDiscontinued && !hasDisplayStock}
+                          disabled={hasPendingRequest || (isDiscontinued && !hasDisplayStock)}
                           onClick={() => isDiscontinued ? startReturn(product) : ensureSlotThenRequest(product)}
                         >
-                          {isDiscontinued ? (hasDisplayStock ? 'Retur Display' : 'Tidak Bisa Display') : hasDisplayStock ? 'Ajukan Ganti' : 'Ajukan Display'}
+                          {hasPendingRequest ? 'Menunggu Review' : isDiscontinued ? (hasDisplayStock ? 'Retur Display' : 'Tidak Bisa Display') : hasDisplayStock ? 'Ajukan Ganti' : 'Ajukan Display'}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -362,10 +364,10 @@ function ProductsTab({ productRows, isLoading, searchInput, setSearchInput, appl
 function RequestsTab(props: any) {
   const { isAdmin, isDev, showForm, setShowForm, productRows, requestForm, setRequestForm, selectedProductIds, setSelectedProductIds, submitRequest, createPending, requestRows, reviewRequest, deleteRequest, reviewRequestsBulk, requestStatusFilter, setRequestStatusFilter } = props;
   const isTcp = false;
-  const selectedProducts = productRows.filter((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId));
+  const selectedProducts = productRows.filter((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId) && !product.hasPendingRequest);
   const selectableProducts = requestForm.type === 'STOCK_OUT'
     ? selectedProducts
-    : productRows.filter((product: DisplayProduct) => product.productId && !product.isDiscontinued && (product.displayUsed ?? product.stock) <= 0);
+    : productRows.filter((product: DisplayProduct) => product.productId && !product.hasPendingRequest && !product.isDiscontinued && (product.displayUsed ?? product.stock) <= 0);
   const toggleProduct = (productId?: string | null) => {
     if (!productId) return;
     setSelectedProductIds((current: string[]) => current.includes(productId) ? current.filter((id) => id !== productId) : [...current, productId]);
@@ -402,7 +404,7 @@ function RequestsTab(props: any) {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{requestTitle}</DialogTitle>
-            <DialogDescription>Isi alasan singkat, lalu kirim pengajuan ke Admin.</DialogDescription>
+            <DialogDescription>Pilih satu atau beberapa produk yang belum memiliki pengajuan menunggu review, isi alasan singkat, lalu kirim ke Admin.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-4">

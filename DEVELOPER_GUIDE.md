@@ -191,6 +191,9 @@ Role yang muncul pada kode meliputi `SUPER_ADMIN`, `ADMIN`, `USER`, `TCP`,
 - RBAC memberi bypass DEV; featureAccess juga menangani DEV secara khusus.
 - Route Display secara eksplisit mengizinkan USER, ADMIN, SUPER_ADMIN, dan DEV;
   controller memperlakukan DEV sebagai role administrasi untuk review/pengelolaan.
+- Form user mengirim beberapa produk sebagai satu batch `items`; batch disimpan
+  transaksional. `GET /display/products` menandai `hasPendingRequest` agar item
+  yang masih menunggu review tidak dipilih dan menggagalkan seluruh batch.
 - Hanya DEV dapat menghapus pengajuan Display. Untuk APPROVED, backend membatalkan
   delta stok melalui pergerakan koreksi dan menyimpan snapshot/koreksi ke audit log
   dalam transaksi; penghapusan ditolak jika movement asli tidak unik/tidak cocok,
