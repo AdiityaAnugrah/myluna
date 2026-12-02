@@ -397,47 +397,67 @@ function RequestsTab(props: any) {
               {isAdmin ? 'Periksa produk dan alasan pengajuan, lalu setujui atau tolak.' : 'Pilih produk, isi alasan singkat, lalu kirim ke Admin.'}
             </div>
           </div>
-          {!isAdmin && <Button onClick={() => { setRequestForm((current: any) => ({ ...current, type: 'STOCK_IN' })); setSelectedProductIds([]); setShowForm(true); }}><ClipboardList className="mr-2 h-4 w-4" />Buat Pengajuan</Button>}
+          {!isAdmin && <Button className="min-h-11 w-full md:w-auto" onClick={() => { setRequestForm((current: any) => ({ ...current, type: 'STOCK_IN' })); setSelectedProductIds([]); setShowForm(true); }}><ClipboardList className="mr-2 h-4 w-4" />Buat Pengajuan</Button>}
         </CardContent>
       </Card>
       <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{requestTitle}</DialogTitle>
-            <DialogDescription>{requestForm.type === 'STOCK_OUT' ? 'Pilih satu atau beberapa produk yang sedang display dan belum memiliki pengajuan menunggu review untuk diganti.' : 'Pilih satu atau beberapa produk display kosong yang belum memiliki pengajuan menunggu review, isi alasan singkat, lalu kirim ke Admin.'}</DialogDescription>
+        <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)]">
+          <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12 text-left sm:px-6">
+            <DialogTitle className="text-base sm:text-lg">{requestTitle}</DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed sm:text-sm">{requestForm.type === 'STOCK_OUT' ? 'Pilih satu atau beberapa produk yang sedang display dan belum memiliki pengajuan menunggu review untuk diganti.' : 'Pilih satu atau beberapa produk display kosong yang belum memiliki pengajuan menunggu review, isi alasan singkat, lalu kirim ke Admin.'}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
             <div className="space-y-4">
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="space-y-1 md:col-span-2"><span className="text-sm font-medium">Alasan</span><Textarea value={requestForm.reason} onChange={(e) => setRequestForm((p: any) => ({ ...p, reason: e.target.value }))} placeholder="Contoh: produk ini perlu dipajang di area toko." /></label>
                 <label className="space-y-1 md:col-span-2"><span className="text-sm font-medium">Catatan tambahan</span><Textarea value={requestForm.notes} onChange={(e) => setRequestForm((p: any) => ({ ...p, notes: e.target.value }))} placeholder="Opsional" /></label>
               </div>
 
-              <Card>
-                <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                  <CardTitle className="text-base">Pilih Produk <Badge variant="secondary" className="ml-2">{selectedProducts.length} dipilih</Badge></CardTitle>
-                  {selectableProducts.length > 1 && <Button type="button" size="sm" variant="outline" onClick={toggleAll}>{selectableProducts.every((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId)) ? 'Hapus Semua' : 'Pilih Semua'}</Button>}
+              <Card className="min-w-0 gap-0 py-0">
+                <CardHeader className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                  <CardTitle className="text-sm sm:text-base">Pilih Produk <Badge variant="secondary" className="ml-1.5">{selectedProducts.length} dipilih</Badge></CardTitle>
+                  {selectableProducts.length > 1 && <Button type="button" size="sm" variant="outline" className="min-h-11 w-full sm:min-h-9 sm:w-auto" onClick={toggleAll}>{selectableProducts.every((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId)) ? 'Hapus Semua' : 'Pilih Semua'}</Button>}
                 </CardHeader>
-                <CardContent className="max-h-80 overflow-y-auto p-0">
-                  <Table>
-                    <TableHeader><TableRow><TableHead className="w-12">Cek</TableHead><TableHead>Produk</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-                    <TableBody>
+                <CardContent className="min-w-0 p-3 pt-0 sm:p-0">
+                  {selectableProducts.length === 0 ? <div className="py-8 text-center text-sm text-muted-foreground">{requestForm.type === 'STOCK_OUT' ? 'Tidak ada produk display aktif yang bisa diganti.' : 'Tidak ada produk display kosong yang bisa diajukan.'}</div> : <>
+                    <div className="grid max-h-[min(18rem,35dvh)] gap-2 overflow-y-auto overscroll-contain sm:hidden">
                       {selectableProducts.map((product: DisplayProduct) => {
                         const checked = !!product.productId && selectedProductIds.includes(product.productId);
-                        return <TableRow key={product.productId || product.sku} className={checked ? 'bg-primary/5' : undefined}>
-                          <TableCell><input type="checkbox" className="h-5 w-5 rounded border" checked={checked} onChange={() => toggleProduct(product.productId)} aria-label={`Pilih ${product.name}`} /></TableCell>
-                          <TableCell><div className="font-medium">{product.name}</div><div className="text-xs text-muted-foreground">SKU: {product.sku} • {variantSummary(product)}</div></TableCell>
-                          <TableCell><div className="flex flex-wrap gap-1"><Badge variant="outline" className="bg-orange-100 text-orange-800 border-orange-200">Display Kosong</Badge>{Number(product.salesStock ?? 0) > 0 && <Badge variant="outline" className="border-blue-200 bg-blue-100 text-blue-800">Siap Jual</Badge>}</div></TableCell>
-                        </TableRow>;
+                        return <label key={product.productId || product.sku} className={`flex min-h-16 cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors ${checked ? 'border-primary bg-primary/5' : 'bg-card hover:bg-muted/50'}`}>
+                          <span className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
+                            <input type="checkbox" className="size-5 accent-primary" checked={checked} onChange={() => toggleProduct(product.productId)} aria-label={`Pilih ${product.name}`} />
+                          </span>
+                          <span className="min-w-0 flex-1 pt-1">
+                            <span className="block break-words text-sm font-medium leading-snug">{product.name}</span>
+                            <span className="mt-1 block break-words text-xs text-muted-foreground">SKU: {product.sku} · {variantSummary(product)}</span>
+                            <span className="mt-2 flex flex-wrap gap-1"><Badge variant="outline" className={requestForm.type === 'STOCK_OUT' ? 'border-green-200 bg-green-100 text-green-800' : 'border-orange-200 bg-orange-100 text-orange-800'}>{requestForm.type === 'STOCK_OUT' ? 'Sedang Display' : 'Display Kosong'}</Badge>{Number(product.salesStock ?? 0) > 0 && <Badge variant="outline" className="border-blue-200 bg-blue-100 text-blue-800">Siap Jual</Badge>}</span>
+                          </span>
+                        </label>;
                       })}
-                      {selectableProducts.length === 0 && <TableRow><TableCell colSpan={3} className="py-8 text-center text-muted-foreground">Tidak ada produk display kosong yang bisa diajukan.</TableCell></TableRow>}
-                    </TableBody>
-                  </Table>
+                    </div>
+                    <div className="hidden max-h-80 overflow-y-auto sm:block">
+                      <Table>
+                        <TableHeader><TableRow><TableHead className="w-12">Cek</TableHead><TableHead>Produk</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                        <TableBody>
+                          {selectableProducts.map((product: DisplayProduct) => {
+                            const checked = !!product.productId && selectedProductIds.includes(product.productId);
+                            return <TableRow key={product.productId || product.sku} className={checked ? 'bg-primary/5' : undefined}>
+                              <TableCell><input type="checkbox" className="size-5 rounded border accent-primary" checked={checked} onChange={() => toggleProduct(product.productId)} aria-label={`Pilih ${product.name}`} /></TableCell>
+                              <TableCell className="min-w-0"><div className="break-words font-medium">{product.name}</div><div className="break-words text-xs text-muted-foreground">SKU: {product.sku} · {variantSummary(product)}</div></TableCell>
+                              <TableCell><div className="flex flex-wrap gap-1"><Badge variant="outline" className={requestForm.type === 'STOCK_OUT' ? 'border-green-200 bg-green-100 text-green-800' : 'border-orange-200 bg-orange-100 text-orange-800'}>{requestForm.type === 'STOCK_OUT' ? 'Sedang Display' : 'Display Kosong'}</Badge>{Number(product.salesStock ?? 0) > 0 && <Badge variant="outline" className="border-blue-200 bg-blue-100 text-blue-800">Siap Jual</Badge>}</div></TableCell>
+                            </TableRow>;
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </>}
                 </CardContent>
               </Card>
-
-              <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setShowForm(false)}>Batal</Button><Button onClick={submitRequest} disabled={selectedProducts.length === 0 || !requestForm.reason.trim() || createPending}>{createPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kirim {selectedProducts.length || ''} Produk ke Admin</Button></div>
             </div>
+          </div>
+          <div className="grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:justify-end sm:px-6">
+            <Button type="button" variant="outline" className="min-h-11 w-full" disabled={createPending} onClick={() => setShowForm(false)}>Batal</Button>
+            <Button type="button" className="min-h-11 w-full whitespace-normal px-2 text-xs leading-tight sm:w-auto sm:px-4 sm:text-sm" onClick={submitRequest} disabled={selectedProducts.length === 0 || !requestForm.reason.trim() || createPending}>{createPending && <Loader2 className="size-4 shrink-0 animate-spin" />}Kirim {selectedProducts.length || ''} Produk</Button>
           </div>
         </DialogContent>
       </Dialog>
