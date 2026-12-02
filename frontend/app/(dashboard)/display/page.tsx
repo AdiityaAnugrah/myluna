@@ -368,14 +368,32 @@ function RequestsTab(props: any) {
   const selectableProducts = requestForm.type === 'STOCK_OUT'
     ? productRows.filter((product: DisplayProduct) => product.productId && !product.hasPendingRequest && !product.isDiscontinued && (product.displayUsed ?? product.stock) > 0)
     : productRows.filter((product: DisplayProduct) => product.productId && !product.hasPendingRequest && !product.isDiscontinued && (product.displayUsed ?? product.stock) <= 0);
+  const [productSearch, setProductSearch] = useState('');
+  useEffect(() => {
+    if (showForm) setProductSearch('');
+  }, [showForm]);
+  const searchTerm = productSearch.trim().toLocaleLowerCase();
+  const visibleSelectableProducts = selectableProducts.filter((product: DisplayProduct) => {
+    if (!searchTerm) return true;
+    const searchableText = [product.name, product.sku, variantSummary(product), product.category?.name]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase();
+    return searchableText.includes(searchTerm);
+  });
   const toggleProduct = (productId?: string | null) => {
     if (!productId) return;
     setSelectedProductIds((current: string[]) => current.includes(productId) ? current.filter((id) => id !== productId) : [...current, productId]);
   };
   const toggleAll = () => {
-    const ids = selectableProducts.map((product: DisplayProduct) => product.productId!).filter(Boolean);
-    setSelectedProductIds((current: string[]) => current.length === ids.length ? [] : ids);
+    const ids: string[] = visibleSelectableProducts.map((product: DisplayProduct) => product.productId).filter((id: string | null | undefined): id is string => Boolean(id));
+    const allVisibleSelected = ids.length > 0 && ids.every((id: string) => selectedProductIds.includes(id));
+    setSelectedProductIds((current: string[]) => allVisibleSelected
+      ? current.filter((id) => !ids.includes(id))
+      : Array.from(new Set([...current, ...ids])));
   };
+  const allVisibleProductsSelected = visibleSelectableProducts.length > 0
+    && visibleSelectableProducts.every((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId));
   const selectedProduct = selectedProducts[0];
   const requestTitle = requestForm.type === 'STOCK_OUT' ? 'Ajukan Penggantian Display' : 'Ajukan Display';
   const [printGroupKey, setPrintGroupKey] = useState('');
@@ -401,7 +419,7 @@ function RequestsTab(props: any) {
         </CardContent>
       </Card>
       <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)]">
+        <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-5xl lg:max-w-6xl">
           <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12 text-left sm:px-6">
             <DialogTitle className="text-base sm:text-lg">{requestTitle}</DialogTitle>
             <DialogDescription className="text-xs leading-relaxed sm:text-sm">{requestForm.type === 'STOCK_OUT' ? 'Pilih satu atau beberapa produk yang sedang display dan belum memiliki pengajuan menunggu review untuk diganti.' : 'Pilih satu atau beberapa produk display kosong yang belum memiliki pengajuan menunggu review, isi alasan singkat, lalu kirim ke Admin.'}</DialogDescription>
@@ -409,19 +427,27 @@ function RequestsTab(props: any) {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
             <div className="space-y-4">
               <div className="grid gap-3 md:grid-cols-2">
-                <label className="space-y-1 md:col-span-2"><span className="text-sm font-medium">Alasan</span><Textarea value={requestForm.reason} onChange={(e) => setRequestForm((p: any) => ({ ...p, reason: e.target.value }))} placeholder="Contoh: produk ini perlu dipajang di area toko." /></label>
-                <label className="space-y-1 md:col-span-2"><span className="text-sm font-medium">Catatan tambahan</span><Textarea value={requestForm.notes} onChange={(e) => setRequestForm((p: any) => ({ ...p, notes: e.target.value }))} placeholder="Opsional" /></label>
+                <label className="min-w-0 space-y-1"><span className="text-sm font-medium">Alasan</span><Textarea value={requestForm.reason} onChange={(e) => setRequestForm((p: any) => ({ ...p, reason: e.target.value }))} placeholder="Contoh: produk ini perlu dipajang di area toko." /></label>
+                <label className="min-w-0 space-y-1"><span className="text-sm font-medium">Catatan tambahan</span><Textarea value={requestForm.notes} onChange={(e) => setRequestForm((p: any) => ({ ...p, notes: e.target.value }))} placeholder="Opsional" /></label>
               </div>
 
               <Card className="min-w-0 gap-0 py-0">
                 <CardHeader className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
                   <CardTitle className="text-sm sm:text-base">Pilih Produk <Badge variant="secondary" className="ml-1.5">{selectedProducts.length} dipilih</Badge></CardTitle>
-                  {selectableProducts.length > 1 && <Button type="button" size="sm" variant="outline" className="min-h-11 w-full sm:min-h-9 sm:w-auto" onClick={toggleAll}>{selectableProducts.every((product: DisplayProduct) => product.productId && selectedProductIds.includes(product.productId)) ? 'Hapus Semua' : 'Pilih Semua'}</Button>}
+                  {visibleSelectableProducts.length > 1 && <Button type="button" size="sm" variant="outline" className="min-h-11 w-full sm:min-h-9 sm:w-auto" onClick={toggleAll}>{allVisibleProductsSelected ? 'Lepas pilihan hasil' : 'Pilih semua hasil'}</Button>}
                 </CardHeader>
+                {selectableProducts.length > 0 && <div className="px-3 pb-3 sm:px-4">
+                  <label htmlFor="display-request-product-search" className="mb-1.5 block text-sm font-medium">Cari produk</label>
+                  <div className="relative">
+                    <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input id="display-request-product-search" type="search" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Nama, SKU, atau varian" className="min-h-11 pl-9" autoComplete="off" />
+                  </div>
+                  <p aria-live="polite" className="mt-1.5 text-xs text-muted-foreground">Menampilkan {visibleSelectableProducts.length} dari {selectableProducts.length} produk yang bisa dipilih.</p>
+                </div>}
                 <CardContent className="min-w-0 p-3 pt-0 sm:p-0">
-                  {selectableProducts.length === 0 ? <div className="py-8 text-center text-sm text-muted-foreground">{requestForm.type === 'STOCK_OUT' ? 'Tidak ada produk display aktif yang bisa diganti.' : 'Tidak ada produk display kosong yang bisa diajukan.'}</div> : <>
+                  {selectableProducts.length === 0 ? <div className="py-8 text-center text-sm text-muted-foreground">{requestForm.type === 'STOCK_OUT' ? 'Tidak ada produk display aktif yang bisa diganti.' : 'Tidak ada produk display kosong yang bisa diajukan.'}</div> : visibleSelectableProducts.length === 0 ? <div className="py-8 text-center text-sm text-muted-foreground">Tidak ada produk yang cocok dengan pencarian.</div> : <>
                     <div className="grid max-h-[min(18rem,35dvh)] gap-2 overflow-y-auto overscroll-contain sm:hidden">
-                      {selectableProducts.map((product: DisplayProduct) => {
+                      {visibleSelectableProducts.map((product: DisplayProduct) => {
                         const checked = !!product.productId && selectedProductIds.includes(product.productId);
                         return <label key={product.productId || product.sku} className={`flex min-h-16 cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors ${checked ? 'border-primary bg-primary/5' : 'bg-card hover:bg-muted/50'}`}>
                           <span className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
@@ -435,11 +461,11 @@ function RequestsTab(props: any) {
                         </label>;
                       })}
                     </div>
-                    <div className="hidden max-h-80 overflow-y-auto sm:block">
+                    <div className="hidden max-h-[min(32rem,48dvh)] overflow-y-auto sm:block">
                       <Table>
                         <TableHeader><TableRow><TableHead className="w-12">Cek</TableHead><TableHead>Produk</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
                         <TableBody>
-                          {selectableProducts.map((product: DisplayProduct) => {
+                          {visibleSelectableProducts.map((product: DisplayProduct) => {
                             const checked = !!product.productId && selectedProductIds.includes(product.productId);
                             return <TableRow key={product.productId || product.sku} className={checked ? 'bg-primary/5' : undefined}>
                               <TableCell><input type="checkbox" className="size-5 rounded border accent-primary" checked={checked} onChange={() => toggleProduct(product.productId)} aria-label={`Pilih ${product.name}`} /></TableCell>
