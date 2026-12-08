@@ -18,7 +18,7 @@ import { formatCurrency } from '@/lib/utils/format';
 import { PreviewableImage } from '@/components/ui/previewable-image';
 
 interface ProductSelectorProps {
-  onSelect: (productId: string) => void;
+  onSelect: (productId: string, product: Product) => void;
   selectedProductId?: string;
   disabled?: boolean;
   /** When true, products with zero stock can still be selected (e.g., for stock adjustment) */
@@ -29,6 +29,7 @@ export function ProductSelector({ onSelect, selectedProductId, disabled, allowOu
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedProductCache, setSelectedProductCache] = useState<Product | null>(null);
 
   // Debounce search
   useEffect(() => {
@@ -45,7 +46,8 @@ export function ProductSelector({ onSelect, selectedProductId, disabled, allowOu
   });
 
   const products = data?.data?.products || [];
-  const selectedProduct = products.find(p => p.id === selectedProductId);
+  const selectedProduct = products.find(p => p.id === selectedProductId)
+    || (selectedProductCache?.id === selectedProductId ? selectedProductCache : undefined);
 
   /** Returns the effective stock: sum of all variant stocks if the product has variants, otherwise main stock */
   const getEffectiveStock = (product: Product): number => {
@@ -63,7 +65,8 @@ export function ProductSelector({ onSelect, selectedProductId, disabled, allowOu
   };
 
   const handleSelect = (product: Product) => {
-    onSelect(product.id);
+    setSelectedProductCache(product);
+    onSelect(product.id, product);
     setOpen(false);
     setSearch(''); // Reset search
   };

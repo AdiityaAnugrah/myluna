@@ -45,6 +45,7 @@ import { formatCurrency, getVariants } from '@/lib/utils/sales';
 import { cn } from '@/lib/utils';
 import { getTodayDateInputValue, getUserTodayDateInputProps } from '@/lib/utils/dateGuard';
 import { isUserLikeRole } from '@/lib/utils/roles';
+import type { Product } from '@/types';
 import {
   RegionAddressFields,
   ShippingAddressValue,
@@ -83,7 +84,12 @@ export default function NewSalePage() {
   const { data: platformsData, isLoading: platformsLoading } = usePlatforms({ enabled: user?.role !== 'TCP' });
   const { data: shippingServices, isLoading: shippingLoading } = useShippingServices({ enabled: user?.role !== 'TCP' });
 
-  const products = productsData?.data?.products || [];
+  const [selectedProducts, setSelectedProducts] = useState<Product[]>([]);
+  const products = useMemo(() => {
+    const byId = new Map((productsData?.data?.products || []).map((product) => [product.id, product]));
+    selectedProducts.forEach((product) => byId.set(product.id, product));
+    return Array.from(byId.values());
+  }, [productsData, selectedProducts]);
   const isUser = isUserLikeRole(user?.role);
 
   const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -276,11 +282,15 @@ export default function NewSalePage() {
     }
   };
 
-  const handleBulkSelect = (selectedItems: { productId: string; quantity: number }[]) => {
+  const handleBulkSelect = (selectedItems: { productId: string; quantity: number; product: Product }[]) => {
     const newItems = [...items];
 
     selectedItems.forEach(selection => {
-        const product = products.find(p => p.id === selection.productId);
+        const product = selection.product;
+        setSelectedProducts((current) => [
+          ...current.filter((selected) => selected.id !== product.id),
+          product,
+        ]);
         const price = product ? parseFloat(product.sellingPrice) : 0;
         
         let hasVariants = false;
@@ -317,13 +327,13 @@ export default function NewSalePage() {
   };
 
   // Fixed updateItem to accept multiple field updates at once to prevent stale state closures
-  const updateItemFields = (index: number, updates: Partial<SaleItem>) => {
+  const updateItemFields = (index: number, updates: Partial<SaleItem>, selectedProduct?: Product) => {
     const newItems = [...items];
     newItems[index] = { ...newItems[index], ...updates };
     
     // Auto-fill selling price when product is selected
     if ('productId' in updates && updates.productId) {
-      const product = products.find((p) => p.id === updates.productId);
+      const product = selectedProduct || products.find((p) => p.id === updates.productId);
       if (product) {
         newItems[index].price = parseFloat(product.sellingPrice);
         newItems[index].priceType = 'regular';
@@ -712,8 +722,12 @@ export default function NewSalePage() {
                           <div className={cn(submitAttempted && itemError.productId && 'rounded-md border border-destructive')}>
                             <ProductSelector
                               selectedProductId={item.productId}
-                              onSelect={(value) => {
-                                  updateItemFields(index, { productId: value, variantName: null });
+                              onSelect={(value, product) => {
+                                  setSelectedProducts((current) => [
+                                    ...current.filter((selected) => selected.id !== product.id),
+                                    product,
+                                  ]);
+                                  updateItemFields(index, { productId: value, variantName: null }, product);
                               }}
                               disabled={isPending}
                             />

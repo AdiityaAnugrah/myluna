@@ -21,7 +21,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PreviewableImage } from '@/components/ui/previewable-image';
 
 interface BulkProductSelectorProps {
-  onSelect: (items: { productId: string; quantity: number }[]) => void;
+  onSelect: (items: { productId: string; quantity: number; product: Product }[]) => void;
   trigger?: React.ReactNode;
   disabled?: boolean;
   /** When true, products with zero stock can still be selected (e.g., for stock adjustment) */
@@ -114,10 +114,10 @@ export function BulkProductSelector({ onSelect, trigger, disabled, allowOutOfSto
   }
 
   const handleConfirm = () => {
-    const result = Object.entries(selectedItems).map(([productId, quantity]) => ({
-      productId,
-      quantity,
-    }));
+    const result = Object.entries(selectedItems).flatMap(([productId, quantity]) => {
+      const product = products.find((item) => item.id === productId);
+      return product ? [{ productId, quantity, product }] : [];
+    });
     onSelect(result);
     setOpen(false);
     setSelectedItems({});
