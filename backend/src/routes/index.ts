@@ -32,12 +32,13 @@ import webOrderIntegrationRoutes from './webOrderIntegration.routes';
 import inventoryLoanRoutes from './inventoryLoan.routes';
 import { auth } from '../middlewares/auth';
 import { featureAccess } from '../middlewares/featureAccess';
+import { noCache } from '../middlewares/noCache';
 
 const router = Router();
 
 // Mount routes
 router.use('/auth', authRoutes);
-router.use('/products', auth, featureAccess('products', { readFallbackFeatureKeys: ['stock', 'sales', 'purchases', 'display', 'complaints', 'returns'] }), productRoutes);
+router.use('/products', noCache, auth, featureAccess('products', { readFallbackFeatureKeys: ['stock', 'sales', 'purchases', 'display', 'complaints', 'returns'] }), productRoutes);
 router.use('/categories', auth, featureAccess('categories', { readFallbackFeatureKeys: ['stock', 'products', 'sales', 'purchases', 'display'] }), categoryRoutes);
 router.use('/suppliers', auth, featureAccess('suppliers', { readFallbackFeatureKeys: ['purchases'] }), supplierRoutes);
 router.use('/purchases', auth, featureAccess('purchases'), purchaseRoutes);
