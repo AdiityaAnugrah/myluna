@@ -193,7 +193,7 @@ export const complaintController = {
         },
       };
 
-      if (isUserLikeRole(req.user.roleName)) {
+      if (String(req.user.roleName).toUpperCase() === 'USER') {
         where.createdBy = req.user.id;
       }
 
@@ -478,7 +478,7 @@ export const complaintController = {
         };
       }
 
-      if (isUserLikeRole(req.user.roleName)) {
+      if (String(req.user.roleName).toUpperCase() === 'USER') {
         where.createdBy = req.user.id;
       }
 
@@ -540,7 +540,7 @@ export const complaintController = {
         ],
       });
       if (!complaint) throw new AppError('Komplen tidak ditemukan', 404);
-      if (isUserLikeRole(req.user.roleName) && complaint.createdBy !== req.user.id) {
+      if (String(req.user.roleName).toUpperCase() === 'USER' && complaint.createdBy !== req.user.id) {
         throw new AppError('Anda tidak berwenang melihat komplen ini', 403);
       }
       return successResponse(res, complaint, 'Detail komplen berhasil diambil', 200);

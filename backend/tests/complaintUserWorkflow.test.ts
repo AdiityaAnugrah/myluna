@@ -1,6 +1,6 @@
 jest.mock('../src/models', () => {
   const values = (names: string[]) => Object.fromEntries(names.map(name => [name, name]));
-  const model = () => ({ findByPk: jest.fn(), findOne: jest.fn(), findAll: jest.fn(), create: jest.fn() });
+  const model = () => ({ findByPk: jest.fn(), findOne: jest.fn(), findAll: jest.fn(), findAndCountAll: jest.fn(), count: jest.fn(), create: jest.fn() });
   return {
     Complaint: model(), ComplaintComponentShipment: model(), Expense: model(),
     Product: model(), ProductVariant: model(), Sale: model(), SaleItem: model(),
@@ -14,7 +14,7 @@ jest.mock('../src/models', () => {
     ReturnSourceType: { COMPLAINT: 'COMPLAINT' }, MovementType: { OUT: 'OUT' }, AuditAction: { UPDATE: 'UPDATE' },
   };
 });
-jest.mock('../src/config/database', () => ({ sequelize: { transaction: jest.fn() } }));
+jest.mock('../src/config/database', () => ({ sequelize: { transaction: jest.fn(), literal: jest.fn(value => value) } }));
 jest.mock('../src/services/socket.service', () => ({ socketService: {
   emitToUser: jest.fn(), emitToTCP: jest.fn(), broadcastDataRefresh: jest.fn(),
 } }));
@@ -59,6 +59,37 @@ describe('user-driven complaint workflow', () => {
       body: {}, ip: '127.0.0.1', headers: {} };
     res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
     next = jest.fn();
+  });
+
+  test('ADMIN_ORDER can list and inspect all complaints while USER remains owner-scoped', async () => {
+    const complaintCount = Complaint.count as unknown as jest.Mock;
+    const complaintFindAndCount = Complaint.findAndCountAll as unknown as jest.Mock;
+    (Complaint.findAndCountAll as jest.Mock).mockResolvedValue({ count: 1, rows: [complaint] });
+    (Complaint.count as jest.Mock).mockResolvedValue(1);
+
+    req.user = { id: 'order-admin', roleName: 'ADMIN_ORDER' };
+    req.query = { page: 1, limit: 10 };
+    await controller.getSummary(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(complaintCount.mock.calls[0][0].where).not.toHaveProperty('createdBy');
+
+    await controller.getAll(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(complaintFindAndCount.mock.calls[complaintFindAndCount.mock.calls.length - 1][0].where).not.toHaveProperty('createdBy');
+
+    await controller.getById(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalled();
+
+    jest.clearAllMocks();
+    req.user = { id: 'stranger', roleName: 'USER' };
+    req.query = { page: 1, limit: 10 };
+    (Complaint.findAndCountAll as jest.Mock).mockResolvedValue({ count: 0, rows: [] });
+    await controller.getAll(req, res, next);
+    expect(complaintFindAndCount.mock.calls[complaintFindAndCount.mock.calls.length - 1][0].where.createdBy).toBe('stranger');
+
+    await controller.getById(req, res, next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 
   const mutationCases = [

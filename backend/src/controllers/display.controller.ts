@@ -21,8 +21,8 @@ import { AppError } from '../utils/errors';
 import { auditService } from '../services/audit.service';
 import { socketService } from '../services/socket.service';
 
-function isAdminRole(roleName?: string) {
-  return roleName === 'ADMIN' || roleName === 'SUPER_ADMIN' || roleName === 'DEV';
+function canViewAllDisplayRecords(roleName?: string) {
+  return ['ADMIN_ORDER', 'ADMIN', 'SUPER_ADMIN', 'DEV'].includes(String(roleName || '').toUpperCase());
 }
 
 function parsePositiveInt(value: unknown, field: string) {
@@ -180,9 +180,9 @@ export const displayController = {
   async summary(req: Request, res: Response, next: NextFunction) {
     try {
       const requestWhere: any = { status: DisplayRequestStatus.PENDING };
-      if (!isAdminRole(req.user?.roleName)) requestWhere.requestedBy = req.user!.id;
+      if (!canViewAllDisplayRecords(req.user?.roleName)) requestWhere.requestedBy = req.user!.id;
       const returnWhere: any = {};
-      if (!isAdminRole(req.user?.roleName)) returnWhere.createdBy = req.user!.id;
+      if (!canViewAllDisplayRecords(req.user?.roleName)) returnWhere.createdBy = req.user!.id;
 
       const [totalProducts, activeProducts, activeSlots, pendingRequests, activeReturns] = await Promise.all([
         Product.count(),
@@ -423,7 +423,7 @@ export const displayController = {
       const { status = '' } = req.query;
       const where: any = {};
       if (status) where.status = status;
-      if (!isAdminRole(req.user?.roleName)) where.requestedBy = req.user!.id;
+      if (!canViewAllDisplayRecords(req.user?.roleName)) where.requestedBy = req.user!.id;
       const requests = await DisplayStockRequest.findAll({ where, include: [{ model: DisplayProduct, as: 'product', include: [{ model: Product, as: 'sourceProduct', include: [{ model: Category, as: 'category' }, { model: ProductVariant, as: 'variantItems' }] }] }, { model: User, as: 'requester', attributes: ['id', 'fullName', 'username'] }, { model: User, as: 'reviewer', attributes: ['id', 'fullName', 'username'] }], order: [['createdAt', 'DESC']] });
       return successResponse(res, requests, 'Pengajuan display berhasil diambil', 200);
     } catch (error) { return next(error); }
@@ -586,7 +586,7 @@ export const displayController = {
       const { status = '' } = req.query;
       const where: any = {};
       if (status) where.status = status;
-      if (!isAdminRole(req.user?.roleName)) where.createdBy = req.user!.id;
+      if (!canViewAllDisplayRecords(req.user?.roleName)) where.createdBy = req.user!.id;
       const rows = await DisplayReturn.findAll({ where, include: returnInclude as any, order: [['createdAt', 'DESC']] });
       return successResponse(res, rows, 'Retur Display berhasil diambil', 200);
     } catch (error) { return next(error); }

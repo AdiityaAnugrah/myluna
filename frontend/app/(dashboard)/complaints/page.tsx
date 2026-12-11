@@ -187,6 +187,7 @@ export default function ComplaintsPage() {
   const { user } = useAuthStore();
   const role = user?.role || '';
   const isUser = isUserLikeRole(role);
+  const isAdminOrder = role === 'ADMIN_ORDER';
   const isTcp = role === 'TCP';
   const isAdmin = role === 'ADMIN';
   const isSuperAdmin = role === 'SUPER_ADMIN';
@@ -791,17 +792,19 @@ export default function ComplaintsPage() {
               {complaints.map((complaint) => {
                 const receiptPdfPath = complaint.complaintReceiptPdf || complaint.replacementProofDocument;
                 const canMarkHandled = complaint.status === 'ACCEPTED_BY_TCP' && !complaint.resolutionType;
+                const canManageThisComplaint = canManageComplaint &&
+                  (!isAdminOrder || complaint.createdBy === user?.id);
                 const tcpDeadline = getDeadlineInfo(complaint.tcpDeadlineAt);
                 const deliveryDeadline = getDeadlineInfo(complaint.deliveryConfirmDeadlineAt);
                 const customerCheckDeadline = getDeadlineInfo(complaint.customerCheckDeadlineAt);
                 const canUserConfirm =
-                  (isUser || isAdmin || isSuperAdmin || isDev) &&
+                  canManageThisComplaint &&
                   ['WAITING_USER_CONFIRMATION', 'REPLACEMENT_SHIPPED'].includes(complaint.status);
                 const canConfirmDelivered =
-                  (isUser || isAdmin || isSuperAdmin || isDev) &&
+                  canManageThisComplaint &&
                   complaint.status === 'WAITING_USER_DELIVERY_CONFIRMATION';
                 const canCloseCase =
-                  (isUser || isAdmin || isSuperAdmin || isDev) &&
+                  canManageThisComplaint &&
                   complaint.status === 'MONITORING_CUSTOMER_CONFIRMATION';
                 const complaintPhotos = complaint.complaintPhotos && complaint.complaintPhotos.length > 0
                   ? complaint.complaintPhotos
@@ -1001,12 +1004,12 @@ export default function ComplaintsPage() {
                             {printComplaint.isPending ? 'Menyiapkan...' : 'Print'}
                           </Button>
                         )}
-                        {canManageComplaint && ['PENDING_TCP_REVIEW', 'ACCEPTED_BY_TCP', 'FOLLOW_UP_REQUIRED'].includes(complaint.status) && (
+                        {canManageThisComplaint && ['PENDING_TCP_REVIEW', 'ACCEPTED_BY_TCP', 'FOLLOW_UP_REQUIRED'].includes(complaint.status) && (
                           <Button size="sm" variant="outline" onClick={() => openDecisionDialog(complaint)} className="justify-center">
                             Pilih Keputusan
                           </Button>
                         )}
-                        {canManageComplaint && canMarkHandled && (
+                        {canManageThisComplaint && canMarkHandled && (
                           <Button
                             size="sm" variant="outline"
                             onClick={() => markComplaintHandled.mutate({ id: complaint.id })}

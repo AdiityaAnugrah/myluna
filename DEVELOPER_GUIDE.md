@@ -160,8 +160,9 @@ fitur tersambung end-to-end; telusuri pemanggil sebelum memakai atau mengaktifka
 
 ### Komplen: user aktif, PUSAT pasif (3 November 2026)
 
-- USER/ADMIN_ORDER mengelola Komplen miliknya; ADMIN/SUPER_ADMIN/DEV tetap dapat
-  membantu. Keputusan, potongan marketplace, pengiriman komponen, pengalihan
+- USER hanya melihat/mengelola Komplennya sendiri. ADMIN_ORDER dapat melihat
+  semua Komplen, tetapi hanya mengelola kasus yang dibuatnya; ADMIN/SUPER_ADMIN/DEV
+  dapat membantu semua kasus. Keputusan, potongan marketplace, pengiriman komponen, pengalihan
   Retur, dan konfirmasi progres bukan lagi kewenangan TCP.
 - TCP melihat detail dan menekan Print. `PATCH /complaints/:id/print` mengubah
   `PENDING_TCP_REVIEW` atau `FOLLOW_UP_REQUIRED` menjadi `ACCEPTED_BY_TCP`.
@@ -189,8 +190,10 @@ Role yang muncul pada kode meliputi `SUPER_ADMIN`, `ADMIN`, `USER`, `TCP`,
 
 - `rolesWithAdminOrder()` menambahkan `ADMIN_ORDER` ketika daftar RBAC memuat USER.
 - RBAC memberi bypass DEV; featureAccess juga menangani DEV secara khusus.
-- Route Display secara eksplisit mengizinkan USER, ADMIN, SUPER_ADMIN, dan DEV;
-  controller memperlakukan DEV sebagai role administrasi untuk review/pengelolaan.
+- Route Display mengizinkan USER, ADMIN, SUPER_ADMIN, dan DEV; normalisasi RBAC
+  juga memberi ADMIN_ORDER akses route USER. ADMIN_ORDER dapat melihat seluruh
+  pengajuan/retur Display dan ringkasannya, tetapi kontrol review tetap hanya
+  tersedia untuk ADMIN/SUPER_ADMIN; USER tetap melihat data buatannya sendiri.
 - Form user mengirim beberapa produk sebagai satu batch `items`; batch disimpan
   transaksional. `GET /display/products` menandai `hasPendingRequest` agar item
   yang masih menunggu review tidak dipilih dan menggagalkan seluruh batch.
