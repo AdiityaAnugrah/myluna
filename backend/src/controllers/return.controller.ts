@@ -1,4 +1,3 @@
-import { originalReturnVariant } from '../services/websiteProductIdentity.service';
 import { websiteExternalOrderId } from '../utils/websiteOrderReference';
 import path from 'path';
 import sharp from 'sharp';
@@ -17,6 +16,7 @@ import {
   ReturnTicketMessage,
   ReturnTicketMessageType,
   ReturnTicketStatus,
+  ReturnAddress,
   ReturnInspectionResult,
   ReturnSourceType,
   SaleReturnFinalOutcome,
@@ -26,6 +26,7 @@ import {
   SaleReturnDecision,
   SaleReturnItem,
   SaleReturnStatus,
+  Settlement,
   StockMovement,
   User,
 } from '../models';
@@ -383,6 +384,7 @@ export const returnController = {
       }
 
       const { saleId, reason } = req.body;
+      const returnAddress = String(req.body.returnAddress || '').toUpperCase() as ReturnAddress;
       const items = parseItemsPayload(req.body.items);
       const requestDate =
         isUserLikeRole(req.user.roleName)
@@ -391,6 +393,9 @@ export const returnController = {
 
       if (!saleId || String(reason || '').trim().length < 5) {
         throw new AppError('Penjualan dan alasan retur wajib diisi', 400);
+      }
+      if (!Object.values(ReturnAddress).includes(returnAddress)) {
+        throw new AppError('Pilih alamat retur Pusat atau BSB', 400);
       }
       if (!Array.isArray(items) || items.length === 0) {
         throw new AppError('Minimal 1 item retur wajib dipilih', 400);
@@ -446,6 +451,10 @@ export const returnController = {
           reason: String(reason).trim(),
           requestDate: new Date(requestDate),
           evidencePhotos: storedEvidencePhotos,
+          returnAddress,
+          arrivalDeadlineAt: returnAddress === ReturnAddress.PUSAT
+            ? new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
+            : null,
         },
         { transaction }
       );
@@ -526,6 +535,13 @@ export const returnController = {
         description: `Retur ${createdReturn.returnNumber} siap diproses`,
         type: 'INFO',
       });
+      if (createdReturn.returnAddress === ReturnAddress.PUSAT) {
+        socketService.emitToRole('TCP', 'notification:new', {
+          message: 'Retur menuju Pusat',
+          description: `Retur ${createdReturn.returnNumber} menunggu diproses. Batas konfirmasi penerimaan: ${createdReturn.arrivalDeadlineAt?.toISOString() || '2 hari sejak pengajuan'}.`,
+          type: 'INFO',
+        });
+      }
       if (convertedComplaint) {
         socketService.emitToUser(convertedComplaint.createdBy, 'notification:new', {
           message: 'Komplen dialihkan menjadi retur',
@@ -819,8 +835,8 @@ export const returnController = {
       }
 
       const inspectionResult = String(req.body.inspectionResult || '').toUpperCase();
-      if (!Object.values(ReturnInspectionResult).includes(inspectionResult as ReturnInspectionResult)) {
-        throw new AppError('Hasil inspeksi retur tidak valid', 400);
+      if (inspectionResult !== ReturnInspectionResult.NOT_GOOD) {
+        throw new AppError('Sesuai kebijakan, barang retur tidak boleh ditandai layak jual', 400);
       }
 
       const before = record.toJSON();
@@ -862,118 +878,6 @@ export const returnController = {
     }
   },
 
-  async restock(req: Request, res: Response, next: NextFunction) {
-    const transaction = await sequelize.transaction();
-    try {
-      if (!req.user) throw new AppError('Authentication required', 401);
-
-      const record = await SaleReturn.findByPk(req.params.id, {
-        include: [{ model: SaleReturnItem, as: 'items' }],
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-      if (!record) throw new AppError('Data retur tidak ditemukan', 404);
-      await ensureLegacyFinalizationAllowed(record.id, transaction);
-      if (record.status !== SaleReturnStatus.ITEM_RECEIVED) {
-        throw new AppError('Retur belum berada pada tahap inspeksi', 400);
-      }
-
-      const payloadItems = parseItemsPayload(req.body.items);
-      if (!payloadItems.length) throw new AppError('Detail item restock wajib diisi', 400);
-
-      const returnItems = (record.items || []) as SaleReturnItem[];
-      const itemsById = new Map<string, SaleReturnItem>(returnItems.map((item) => [item.id, item]));
-
-      for (const item of payloadItems) {
-        const returnItem = itemsById.get(String(item.returnItemId || ''));
-        const qtyReceived = Number(item.qtyReceived || 0);
-        if (!returnItem) throw new AppError('Item retur tidak ditemukan', 400);
-        if (!Number.isInteger(qtyReceived) || qtyReceived <= 0 || qtyReceived > returnItem.qtyRequested) {
-          throw new AppError('Qty diterima untuk restock tidak valid', 400);
-        }
-
-        const product = await Product.findByPk(returnItem.productId, { transaction, lock: transaction.LOCK.UPDATE });
-        if (!product) throw new AppError('Produk retur tidak ditemukan', 404);
-
-        const stockBefore = product.stock;
-        await product.update({ stock: product.stock + qtyReceived }, { transaction });
-
-        {
-          const variant = await originalReturnVariant(returnItem, transaction);
-          if (variant) {
-            await variant.update({ stock: variant.stock + qtyReceived }, { transaction });
-          }
-        }
-
-        await StockMovement.create(
-          {
-            productId: returnItem.productId,
-            type: MovementType.IN,
-            quantity: qtyReceived,
-            stockBefore,
-            stockAfter: stockBefore + qtyReceived,
-            reference: `RETURN_RESTOCK:${record.returnNumber}`,
-            notes: `Retur masuk stok${returnItem.variantName ? ` (Varian: ${returnItem.variantName})` : ''}`,
-            createdBy: req.user.id,
-          },
-          { transaction }
-        );
-
-        await returnItem.update(
-          {
-            qtyReceived,
-            resolution: SaleReturnDecision.RESTOCK,
-            replacementProductId: null,
-            replacementVariantName: null,
-            replacementQty: null,
-          },
-          { transaction }
-        );
-      }
-
-      const before = record.toJSON();
-      await record.update(
-        {
-          status: SaleReturnStatus.RESTOCKED,
-          inspectionDecision: SaleReturnDecision.RESTOCK,
-          inspectionResult: ReturnInspectionResult.GOOD,
-          finalOutcome: SaleReturnFinalOutcome.RESTOCK,
-          inspectionNotes: String(req.body.inspectionNotes || '').trim() || null,
-          processedBy: req.user.id,
-          processedAt: new Date(),
-          finalizedBy: req.user.id,
-          finalizedAt: new Date(),
-          financialImpactAmount: '0',
-        },
-        { transaction }
-      );
-
-      await auditService.log(
-        {
-          userId: req.user.id,
-          action: AuditAction.UPDATE,
-          entity: 'SaleReturn',
-          entityId: record.id,
-          before,
-          after: record.toJSON(),
-          ip: req.ip || req.socket.remoteAddress || '',
-          userAgent: req.headers['user-agent'] || '',
-        },
-        transaction
-      );
-
-      await transaction.commit();
-      await notifyWebsiteReturnStatus(record, 'Retur selesai. Barang sudah diterima kembali oleh gudang.');
-      socketService.broadcastDataRefresh('returns');
-      socketService.broadcastDataRefresh('stock');
-
-      return successResponse(res, record, 'Retur berhasil dimasukkan kembali ke stok', 200);
-    } catch (error) {
-      await transaction.rollback();
-      return next(error);
-    }
-  },
-
   async writeOff(req: Request, res: Response, next: NextFunction) {
     const transaction = await sequelize.transaction();
     try {
@@ -989,19 +893,37 @@ export const returnController = {
         throw new AppError('Retur belum berada pada tahap inspeksi', 400);
       }
 
+      const sale = await Sale.findByPk(record.saleId, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!sale) throw new AppError('Penjualan asal tidak ditemukan', 404);
+      const existingSettlement = await Settlement.findOne({
+        where: { saleId: record.saleId },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const isAlreadySettled = sale.status === 'SETTLED' || Boolean(existingSettlement);
+
       const payloadItems = parseItemsPayload(req.body.items);
       if (!payloadItems.length) throw new AppError('Detail item hangus wajib diisi', 400);
 
       const returnItems = (record.items || []) as SaleReturnItem[];
       const itemsById = new Map<string, SaleReturnItem>(returnItems.map((item) => [item.id, item]));
+      if (payloadItems.length !== returnItems.length) {
+        throw new AppError('Semua item pada pengajuan harus dicatat sebelum retur diselesaikan', 400);
+      }
+      const processedItemIds = new Set<string>();
       let calculatedLoss = 0;
 
       for (const item of payloadItems) {
         const returnItem = itemsById.get(String(item.returnItemId || ''));
         const qtyWrittenOff = Number(item.qtyWrittenOff || item.qtyReceived || 0);
         if (!returnItem) throw new AppError('Item retur tidak ditemukan', 400);
-        if (!Number.isInteger(qtyWrittenOff) || qtyWrittenOff <= 0 || qtyWrittenOff > returnItem.qtyRequested) {
-          throw new AppError('Qty hangus tidak valid', 400);
+        if (processedItemIds.has(returnItem.id)) throw new AppError('Item retur terduplikasi', 400);
+        processedItemIds.add(returnItem.id);
+        if (!Number.isInteger(qtyWrittenOff) || qtyWrittenOff !== returnItem.qtyRequested) {
+          throw new AppError('Qty yang dicatat tidak layak jual harus sama dengan qty yang diajukan', 400);
         }
 
         const saleItem = await SaleItem.findByPk(returnItem.saleItemId, { transaction });
@@ -1028,26 +950,10 @@ export const returnController = {
         );
       }
 
-      const lossAmount =
-        Number(req.body.lossAmount || 0) > 0 ? Number(req.body.lossAmount) : calculatedLoss;
-      const incomeLostAmount =
-        Number(req.body.incomeLostAmount || 0) > 0 ? Number(req.body.incomeLostAmount) : lossAmount;
+      const returnCreditAmount = calculatedLoss;
+      const receivableCreditAmount = isAlreadySettled ? 0 : returnCreditAmount;
+      const refundDueAmount = isAlreadySettled ? returnCreditAmount : 0;
       const notes = String(req.body.finalOutcomeNotes || req.body.inspectionNotes || '').trim() || `Retur hangus ${record.returnNumber}`;
-
-      if (lossAmount > 0) {
-        await Expense.create(
-          {
-            category: 'OTHER',
-            description: `Retur hangus ${record.returnNumber}`,
-            amount: lossAmount.toFixed(2),
-            expenseDate: new Date(),
-            notes,
-            receiptDocument: null,
-            createdBy: req.user.id,
-          },
-          { transaction }
-        );
-      }
 
       const before = record.toJSON();
       await record.update(
@@ -1062,9 +968,16 @@ export const returnController = {
           processedAt: new Date(),
           finalizedBy: req.user.id,
           finalizedAt: new Date(),
-          lossAmount: lossAmount.toFixed(2),
-          incomeLostAmount: incomeLostAmount.toFixed(2),
-          financialImpactAmount: lossAmount.toFixed(2),
+          returnCreditAmount: returnCreditAmount.toFixed(2),
+          receivableCreditAmount: receivableCreditAmount.toFixed(2),
+          refundDueAmount: refundDueAmount.toFixed(2),
+          refundPaidAmount: '0.00',
+          refundStatus: refundDueAmount > 0 ? 'PENDING' : 'NOT_REQUIRED',
+          refundPaidAt: null,
+          refundPaymentMethod: null,
+          refundReference: null,
+          refundNotes: null,
+          financialImpactAmount: '0.00',
         },
         { transaction }
       );
@@ -1086,7 +999,6 @@ export const returnController = {
       await transaction.commit();
       await notifyWebsiteReturnStatus(record, 'Retur selesai dan barang ditandai hangus/tidak masuk stok jual.');
       socketService.broadcastDataRefresh('returns');
-      socketService.broadcastDataRefresh('expense');
       socketService.broadcastDataRefresh('finance');
 
       return successResponse(res, record, 'Retur berhasil ditandai hangus', 200);
@@ -1096,244 +1008,67 @@ export const returnController = {
     }
   },
 
-  async repairRestock(req: Request, res: Response, next: NextFunction) {
+  async refund(req: Request, res: Response, next: NextFunction) {
     const transaction = await sequelize.transaction();
     try {
       if (!req.user) throw new AppError('Authentication required', 401);
-
       const record = await SaleReturn.findByPk(req.params.id, {
-        include: [{ model: SaleReturnItem, as: 'items' }],
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
       if (!record) throw new AppError('Data retur tidak ditemukan', 404);
-      if (record.status !== SaleReturnStatus.ITEM_RECEIVED) {
-        throw new AppError('Retur belum berada pada tahap inspeksi', 400);
+      if (record.status !== SaleReturnStatus.DAMAGED || record.refundStatus !== 'PENDING') {
+        throw new AppError('Retur ini tidak memiliki refund yang menunggu pencatatan', 400);
       }
 
-      const payloadItems = parseItemsPayload(req.body.items);
-      if (!payloadItems.length) throw new AppError('Detail item revisi wajib diisi', 400);
-
-      const returnItems = (record.items || []) as SaleReturnItem[];
-      const itemsById = new Map<string, SaleReturnItem>(returnItems.map((item) => [item.id, item]));
-      let calculatedIncomeLost = 0;
-
-      for (const item of payloadItems) {
-        const returnItem = itemsById.get(String(item.returnItemId || ''));
-        const qtyRepaired = Number(item.qtyRepaired || item.qtyRestocked || item.qtyReceived || 0);
-        const qtyRestocked = Number(item.qtyRestocked || qtyRepaired);
-        if (!returnItem) throw new AppError('Item retur tidak ditemukan', 400);
-        if (!Number.isInteger(qtyRepaired) || qtyRepaired <= 0 || qtyRepaired > returnItem.qtyRequested) {
-          throw new AppError('Qty revisi tidak valid', 400);
-        }
-        if (!Number.isInteger(qtyRestocked) || qtyRestocked <= 0 || qtyRestocked > qtyRepaired) {
-          throw new AppError('Qty masuk stok setelah revisi tidak valid', 400);
-        }
-
-        const product = await Product.findByPk(returnItem.productId, { transaction, lock: transaction.LOCK.UPDATE });
-        if (!product) throw new AppError('Produk retur tidak ditemukan', 404);
-
-        const stockBefore = product.stock;
-        await product.update({ stock: product.stock + qtyRestocked }, { transaction });
-
-        {
-          const variant = await originalReturnVariant(returnItem, transaction);
-          if (variant) {
-            await variant.update({ stock: variant.stock + qtyRestocked }, { transaction });
-          }
-        }
-
-        await StockMovement.create(
-          {
-            productId: returnItem.productId,
-            type: MovementType.IN,
-            quantity: qtyRestocked,
-            stockBefore,
-            stockAfter: stockBefore + qtyRestocked,
-            reference: `RETURN_REPAIR_RESTOCK:${record.returnNumber}`,
-            notes: `Retur revisi masuk stok${returnItem.variantName ? ` (Varian: ${returnItem.variantName})` : ''}`,
-            createdBy: req.user.id,
-          },
-          { transaction }
-        );
-
-        const saleItem = await SaleItem.findByPk(returnItem.saleItemId, { transaction });
-        if (saleItem) {
-          const unitValue = Number(saleItem.subtotal) / Number(saleItem.quantity || 1);
-          calculatedIncomeLost += qtyRepaired * unitValue;
-        }
-
-        await returnItem.update(
-          {
-            qtyReceived: qtyRepaired,
-            resolution: SaleReturnDecision.RESTOCK,
-            inspectionResult: ReturnInspectionResult.NOT_GOOD,
-            finalOutcome: SaleReturnFinalOutcome.REPAIR_AND_RESTOCK,
-            qtyWrittenOff: null,
-            qtyRepaired,
-            qtyRestocked,
-            itemNotes: String(item.itemNotes || '').trim() || null,
-            replacementProductId: null,
-            replacementVariantName: null,
-            replacementQty: null,
-          },
-          { transaction }
-        );
+      const paymentMethod = String(req.body.paymentMethod || '').toUpperCase();
+      if (!['CASH', 'BANK', 'PLATFORM'].includes(paymentMethod)) {
+        throw new AppError('Pilih metode refund yang valid', 400);
+      }
+      const reference = String(req.body.reference || '').trim();
+      const notes = String(req.body.notes || '').trim();
+      if (paymentMethod !== 'CASH' && reference.length < 3) {
+        throw new AppError('Referensi transfer atau refund platform wajib diisi', 400);
+      }
+      if (paymentMethod === 'CASH' && notes.length < 3) {
+        throw new AppError('Catatan penerimaan refund tunai wajib diisi', 400);
       }
 
-      const repairCost = Number(req.body.repairCost || 0);
-      const incomeLostAmount =
-        Number(req.body.incomeLostAmount || 0) > 0 ? Number(req.body.incomeLostAmount) : calculatedIncomeLost;
-      const notes = String(req.body.finalOutcomeNotes || req.body.repairNotes || req.body.inspectionNotes || '').trim() || `Retur revisi ${record.returnNumber}`;
-
-      if (repairCost > 0) {
-        await Expense.create(
-          {
-            category: 'OTHER',
-            description: `Biaya revisi retur ${record.returnNumber}`,
-            amount: repairCost.toFixed(2),
-            expenseDate: new Date(),
-            notes,
-            receiptDocument: null,
-            createdBy: req.user.id,
-          },
-          { transaction }
-        );
+      const amount = Number(record.refundDueAmount || 0);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new AppError('Nilai refund retur tidak valid', 400);
       }
-
+      const paidAt = new Date();
       const before = record.toJSON();
-      await record.update(
-        {
-          status: SaleReturnStatus.RESTOCKED,
-          inspectionDecision: SaleReturnDecision.RESTOCK,
-          inspectionResult: ReturnInspectionResult.NOT_GOOD,
-          finalOutcome: SaleReturnFinalOutcome.REPAIR_AND_RESTOCK,
-          inspectionNotes: String(req.body.inspectionNotes || '').trim() || null,
-          repairCost: repairCost.toFixed(2),
-          repairNotes: String(req.body.repairNotes || '').trim() || null,
-          finalOutcomeNotes: notes,
-          processedBy: req.user.id,
-          processedAt: new Date(),
-          finalizedBy: req.user.id,
-          finalizedAt: new Date(),
-          incomeLostAmount: incomeLostAmount.toFixed(2),
-          financialImpactAmount: repairCost.toFixed(2),
-        },
-        { transaction }
-      );
-
-      await auditService.log(
-        {
-          userId: req.user.id,
-          action: AuditAction.UPDATE,
-          entity: 'SaleReturn',
-          entityId: record.id,
-          before,
-          after: record.toJSON(),
-          ip: req.ip || req.socket.remoteAddress || '',
-          userAgent: req.headers['user-agent'] || '',
-        },
-        transaction
-      );
-
-      await transaction.commit();
-      await notifyWebsiteReturnStatus(record, 'Retur selesai. Barang sudah direvisi dan dikembalikan ke stok.');
-      socketService.broadcastDataRefresh('returns');
-      socketService.broadcastDataRefresh('stock');
-      socketService.broadcastDataRefresh('expense');
-      socketService.broadcastDataRefresh('finance');
-
-      return successResponse(res, record, 'Retur revisi berhasil dikembalikan ke stok', 200);
-    } catch (error) {
-      await transaction.rollback();
-      return next(error);
-    }
-  },
-
-  async damaged(req: Request, res: Response, next: NextFunction) {
-    const transaction = await sequelize.transaction();
-    try {
-      if (!req.user) throw new AppError('Authentication required', 401);
-
-      const record = await SaleReturn.findByPk(req.params.id, {
-        include: [{ model: SaleReturnItem, as: 'items' }],
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-      if (!record) throw new AppError('Data retur tidak ditemukan', 404);
-      await ensureLegacyFinalizationAllowed(record.id, transaction);
-      if (record.status !== SaleReturnStatus.ITEM_RECEIVED) {
-        throw new AppError('Retur belum berada pada tahap inspeksi', 400);
-      }
-
-      const payloadItems = parseItemsPayload(req.body.items);
-      if (!payloadItems.length) throw new AppError('Detail item tidak layak pakai wajib diisi', 400);
-
-      const returnItems = (record.items || []) as SaleReturnItem[];
-      const itemsById = new Map<string, SaleReturnItem>(returnItems.map((item) => [item.id, item]));
-      let calculatedImpact = 0;
-
-      for (const item of payloadItems) {
-        const returnItem = itemsById.get(String(item.returnItemId || ''));
-        const qtyReceived = Number(item.qtyReceived || 0);
-        if (!returnItem) throw new AppError('Item retur tidak ditemukan', 400);
-        if (!Number.isInteger(qtyReceived) || qtyReceived <= 0 || qtyReceived > returnItem.qtyRequested) {
-          throw new AppError('Qty diterima untuk item tidak layak pakai tidak valid', 400);
-        }
-
-        const saleItem = await SaleItem.findByPk(returnItem.saleItemId, { transaction });
-        if (!saleItem) throw new AppError('Data item penjualan asal tidak ditemukan', 404);
-        const unitValue = Number(saleItem.subtotal) / Number(saleItem.quantity || 1);
-        calculatedImpact += qtyReceived * unitValue;
-
-        await returnItem.update(
-          {
-            qtyReceived,
-            resolution: SaleReturnDecision.DAMAGED,
-            replacementProductId: null,
-            replacementVariantName: null,
-            replacementQty: null,
-          },
-          { transaction }
-        );
-      }
-
-      const financialImpactAmount =
-        Number(req.body.financialImpactAmount || 0) > 0
-          ? Number(req.body.financialImpactAmount)
-          : calculatedImpact;
-
       await Expense.create(
         {
           category: 'OTHER',
-          description: `Retur rusak ${record.returnNumber}`,
-          amount: financialImpactAmount.toFixed(2),
-          expenseDate: new Date(),
-          notes: String(req.body.inspectionNotes || '').trim() || `Kerugian retur ${record.returnNumber}`,
+          description: `Refund retur ${record.returnNumber}`,
+          amount: amount.toFixed(2),
+          expenseDate: paidAt,
+          notes: [`Metode: ${paymentMethod}`, reference ? `Referensi: ${reference}` : '', notes].filter(Boolean).join(' | '),
           receiptDocument: null,
           createdBy: req.user.id,
         },
         { transaction }
       );
-
-      const before = record.toJSON();
       await record.update(
         {
-          status: SaleReturnStatus.DAMAGED,
-          inspectionDecision: SaleReturnDecision.DAMAGED,
-          inspectionNotes: String(req.body.inspectionNotes || '').trim() || null,
-          processedBy: req.user.id,
-          processedAt: new Date(),
-          financialImpactAmount: financialImpactAmount.toFixed(2),
+          refundDueAmount: '0.00',
+          refundPaidAmount: amount.toFixed(2),
+          refundStatus: 'REFUNDED',
+          refundPaidAt: paidAt,
+          refundPaymentMethod: paymentMethod,
+          refundReference: reference || null,
+          refundNotes: notes || null,
         },
         { transaction }
       );
-
       await auditService.log(
         {
           userId: req.user.id,
           action: AuditAction.UPDATE,
-          entity: 'SaleReturn',
+          entity: 'SaleReturnRefund',
           entityId: record.id,
           before,
           after: record.toJSON(),
@@ -1342,16 +1077,14 @@ export const returnController = {
         },
         transaction
       );
-
       await transaction.commit();
-      await notifyWebsiteReturnStatus(record, 'Retur selesai dan barang dinyatakan tidak layak pakai.');
+
       socketService.broadcastDataRefresh('returns');
       socketService.broadcastDataRefresh('expense');
       socketService.broadcastDataRefresh('finance');
-
-      return successResponse(res, record, 'Retur ditandai tidak layak pakai', 200);
+      return successResponse(res, record, 'Refund retur berhasil dicatat', 200);
     } catch (error) {
-      await transaction.rollback();
+      if (!(transaction as any).finished) await transaction.rollback();
       return next(error);
     }
   },
@@ -1436,6 +1169,9 @@ export const returnController = {
           {
             qtyReceived,
             resolution: SaleReturnDecision.RESEND,
+            inspectionResult: ReturnInspectionResult.NOT_GOOD,
+            finalOutcome: SaleReturnFinalOutcome.WRITE_OFF,
+            qtyWrittenOff: qtyReceived,
             replacementProductId,
             replacementVariantName,
             replacementQty,
@@ -1464,6 +1200,8 @@ export const returnController = {
         {
           status: SaleReturnStatus.RESENT,
           inspectionDecision: SaleReturnDecision.RESEND,
+          inspectionResult: ReturnInspectionResult.NOT_GOOD,
+          finalOutcome: SaleReturnFinalOutcome.RESEND_UNIT,
           inspectionNotes: String(req.body.inspectionNotes || '').trim() || null,
           processedBy: req.user.id,
           processedAt: new Date(),

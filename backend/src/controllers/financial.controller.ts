@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { Settlement, Sale, SaleItem, Product, User, Platform } from '../models';
+import { Settlement, Sale, SaleItem, Product, User, Platform, SaleReturn, SaleReturnStatus } from '../models';
 import { PaymentMethod, SalePlatform } from '../models/Sale';
 import OtherIncome from '../models/OtherIncome';
 import HistoricalSettlement from '../models/HistoricalSettlement';
@@ -15,7 +15,7 @@ function saleItemName(item: any) {
 }
 
 function isFinanceBookTransaction(txn: any) {
-  return txn.type === 'carry_forward' || txn.type === 'sale_settled' || txn.type === 'sale_pending' || txn.type === 'settlement';
+  return txn.type === 'carry_forward' || txn.type === 'sale_settled' || txn.type === 'sale_pending' || txn.type === 'settlement' || txn.type === 'sales_return_credit';
 }
 
 function getFinanceBookMonthKey(value: Date | string) {
@@ -69,6 +69,12 @@ function calculateFinanceBookTotals(transactions: any[], mode: string) {
         totalCredit += adjustmentCredit;
       }
     }
+
+    if (txn.type === 'sales_return_credit') {
+      const credit = Number(txn.credit || 0);
+      finalBalance -= credit;
+      if (normalizedMode === 'sales') totalCredit += credit;
+    }
   }
 
   return {
@@ -105,6 +111,8 @@ function calculateFinanceBookOpeningBalance(transactions: any[]) {
       const grossSettlement = actualNetAmount + platformFee;
       balance -= grossSettlement;
     }
+
+    if (txn.type === 'sales_return_credit') balance -= Number(txn.credit || 0);
   }
 
   return {
@@ -198,12 +206,18 @@ export const financialController = {
         });
 
         const totalSettledBeforePeriod = settledBeforePeriod.reduce((sum, settlement: any) => {
-          const gross = settlement.sale ? parseFloat(settlement.sale.totalAmount) : 0;
+          const gross = Number(settlement.grossAmount ?? settlement.sale?.totalAmount ?? 0);
           return sum + gross;
         }, 0);
 
-        // Carry forward = Sales - Settled (gross)
-        const prevUnsettledSum = totalSalesBeforePeriod - totalSettledBeforePeriod;
+        const priorReceivableCredits = Number(await SaleReturn.sum('receivableCreditAmount', {
+          where: {
+            status: SaleReturnStatus.DAMAGED,
+            processedAt: { [Op.ne]: null, [Op.lt]: start },
+          },
+        }) || 0);
+        // Carry forward = Sales - Settled gross - credit notes applied to receivables.
+        const prevUnsettledSum = totalSalesBeforePeriod - totalSettledBeforePeriod - priorReceivableCredits;
         carryForwardPiutang = prevUnsettledSum + initialBalanceAtStart;
       }
 
@@ -250,6 +264,41 @@ export const financialController = {
       }
 
       const settlements = [...currentPeriodSettlements, ...prevPeriodSettlements];
+
+      const returnCreditWhere: any = {
+        status: SaleReturnStatus.DAMAGED,
+        processedAt: { [Op.ne]: null },
+      };
+      if (start && end) returnCreditWhere.processedAt = { [Op.between]: [start, end] };
+      const returnCreditsInPeriod = await SaleReturn.findAll({
+        where: returnCreditWhere,
+        attributes: ['id', 'returnNumber', 'saleId', 'processedAt', 'returnCreditAmount', 'receivableCreditAmount', 'refundDueAmount'],
+        include: [{ model: Sale, as: 'sale', attributes: ['id', 'saleNumber', 'saleDate', 'status'] }],
+      });
+
+      const returnCreditsThroughEnd = end
+        ? await SaleReturn.findAll({
+            where: {
+              status: SaleReturnStatus.DAMAGED,
+              processedAt: { [Op.ne]: null, [Op.lte]: end },
+            },
+            attributes: ['receivableCreditAmount'],
+          })
+        : await SaleReturn.findAll({
+            where: { status: SaleReturnStatus.DAMAGED, processedAt: { [Op.ne]: null } },
+            attributes: ['receivableCreditAmount'],
+          });
+      const returnRefundsInPeriod = await SaleReturn.findAll({
+        where: {
+          refundStatus: 'REFUNDED',
+          refundPaidAt: start && end ? { [Op.between]: [start, end] } : { [Op.ne]: null },
+        },
+        attributes: ['id', 'returnNumber', 'saleId', 'refundPaidAt', 'refundPaidAmount', 'refundPaymentMethod', 'refundReference'],
+        include: [{ model: Sale, as: 'sale', attributes: ['saleNumber'] }],
+      });
+      const outstandingReturnRefund = Number(await SaleReturn.sum('refundDueAmount', {
+        where: { refundStatus: 'PENDING', status: SaleReturnStatus.DAMAGED },
+      }) || 0);
 
       // ─── Fetch all non-cancelled sales in period (by saleDate) → DEBIT rows ─
       const salesInPeriodWhere: any = {
@@ -345,7 +394,7 @@ export const financialController = {
         const sale = settlement.sale;
         const items = sale?.items || [];
         const itemNames = items.map(saleItemName).join(', ');
-        const grossAmount = sale ? parseFloat(sale.totalAmount) : parseFloat(settlement.netAmount);
+        const grossAmount = Number(settlement.grossAmount ?? sale?.totalAmount ?? settlement.netAmount);
         const netAmount = parseFloat(settlement.netAmount);
         const fee = grossAmount - netAmount;
         const isPrev = prevPeriodIds.has(settlement.id);
@@ -378,6 +427,46 @@ export const financialController = {
             invoiceNumber: settlement.invoiceNumber,
           });
         }
+      });
+
+      returnCreditsInPeriod.forEach((record: any) => {
+        const sale = record.sale;
+        const returnAmount = Number(record.returnCreditAmount || 0);
+        const receivableCredit = Number(record.receivableCreditAmount || 0);
+        if (returnAmount <= 0) return;
+        allTransactions.push({
+          date: new Date(record.processedAt),
+          group: 2,
+          type: receivableCredit > 0 ? 'sales_return_credit' : 'sales_return_refund_due',
+          description: receivableCredit > 0
+            ? `Nota kredit retur ${record.returnNumber}`
+            : `Refund retur menunggu pembayaran ${record.returnNumber}`,
+          saleDate: sale?.saleDate ? new Date(sale.saleDate) : null,
+          debit: 0,
+          credit: receivableCredit,
+          netAmount: receivableCredit > 0 ? 0 : returnAmount,
+          platformFee: 0,
+          platform: null,
+          invoiceNumber: sale?.saleNumber || record.returnNumber,
+          affectsBalance: receivableCredit > 0,
+        });
+      });
+
+      returnRefundsInPeriod.forEach((record: any) => {
+        allTransactions.push({
+          date: new Date(record.refundPaidAt),
+          group: 2,
+          type: 'return_refund_paid',
+          description: `Refund retur ${record.returnNumber}${record.refundPaymentMethod ? ` via ${record.refundPaymentMethod}` : ''}${record.refundReference ? ` (${record.refundReference})` : ''}`,
+          saleDate: null,
+          debit: 0,
+          credit: 0,
+          netAmount: Number(record.refundPaidAmount || 0),
+          platformFee: 0,
+          platform: null,
+          invoiceNumber: record.sale?.saleNumber || record.returnNumber,
+          affectsBalance: false,
+        });
       });
 
       // Cancelled sales — display only, no balance effect
@@ -443,7 +532,7 @@ export const financialController = {
       // other_income does NOT affect AR balance — it's separate cash, not piutang
       let runningBalance = 0;
       const transactions = allTransactions.map((txn, index) => {
-        const affectsBalance = txn.type !== 'cancelled' && txn.type !== 'other_income';
+        const affectsBalance = txn.affectsBalance !== false && txn.type !== 'cancelled' && txn.type !== 'other_income' && txn.type !== 'sales_return_refund_due' && txn.type !== 'return_refund_paid';
         if (affectsBalance) {
           runningBalance += txn.debit - txn.credit;
         }
@@ -467,24 +556,44 @@ export const financialController = {
 
       // ─── Summary totals ────────────────────────────────────────────────────
       const totalSelisih = settlements.reduce((sum: number, s: any) => {
-        const gross = s.sale ? parseFloat(s.sale.totalAmount) : parseFloat(s.netAmount);
+        const gross = Number(s.grossAmount ?? s.sale?.totalAmount ?? s.netAmount);
         return sum + (gross - parseFloat(s.netAmount));
       }, 0);
 
       const totalGrossSettled = settlements.reduce((sum: number, s: any) => {
-        const gross = s.sale ? parseFloat(s.sale.totalAmount) : parseFloat(s.netAmount);
+        const gross = Number(s.grossAmount ?? s.sale?.totalAmount ?? s.netAmount);
         return sum + gross;
       }, 0);
 
       const totalOtherIncome = otherIncomes.reduce((sum: number, oi: any) =>
         sum + parseFloat(oi.amount), 0);
 
-      const danaBersih = totalGrossSettled - totalSelisih + totalOtherIncome;
+      const periodReturnCreditAmount = returnCreditsInPeriod.reduce(
+        (sum: number, row: any) => sum + Number(row.returnCreditAmount || 0),
+        0
+      );
+      const periodReceivableCredits = returnCreditsInPeriod.reduce(
+        (sum: number, row: any) => sum + Number(row.receivableCreditAmount || 0),
+        0
+      );
+      const returnRefundPaidInPeriod = returnRefundsInPeriod.reduce(
+        (sum: number, row: any) => sum + Number(row.refundPaidAmount || 0),
+        0
+      );
+
+      const danaBersih = totalGrossSettled - totalSelisih + totalOtherIncome - returnRefundPaidInPeriod;
 
       // Piutang (unsettled) in current period
       const piutang = salesInPeriod
         .filter((s: any) => s.status !== 'SETTLED')
-        .reduce((sum: number, s: any) => sum + parseFloat(s.totalAmount), 0);
+        .reduce((sum: number, s: any) => sum + parseFloat(s.totalAmount), 0)
+        - returnCreditsInPeriod.reduce((sum: number, row: any) => {
+          const saleDate = row.sale?.saleDate ? new Date(row.sale.saleDate) : null;
+          const saleBelongsToPeriod = !start || !end || (
+            saleDate && saleDate >= start && saleDate <= end
+          );
+          return sum + (saleBelongsToPeriod ? Number(row.receivableCreditAmount || 0) : 0);
+        }, 0);
 
       // Sisa piutang akhir — SQL SUM
       const piutangEndWhere: any = {
@@ -494,12 +603,17 @@ export const financialController = {
       if (end) {
         piutangEndWhere.saleDate = { [Op.lte]: end };
       }
-      const exactPiutangAtEnd = await Sale.sum('totalAmount', { where: piutangEndWhere }) || 0;
+      const exactPiutangAtEnd = Math.max(
+        Number(await Sale.sum('totalAmount', { where: piutangEndWhere }) || 0)
+          - returnCreditsThroughEnd.reduce((sum: number, row: any) => sum + Number(row.receivableCreditAmount || 0), 0),
+        0
+      );
       const sisaPiutangAkhir = exactPiutangAtEnd + initialBalanceAtEnd;
 
       // Omset = total all non-cancelled sales in period (= Total Debit dari penjualan)
-      const omsetKeseluruhan = salesInPeriod.reduce((sum: number, s: any) =>
+      const grossSalesInPeriod = salesInPeriod.reduce((sum: number, s: any) =>
         sum + parseFloat(s.totalAmount), 0);
+      const omsetKeseluruhan = Math.max(grossSalesInPeriod - periodReturnCreditAmount, 0);
 
       const displayCarryForward = (carryForwardPiutang - initialBalanceAtStart) + initialBalanceAtEnd;
 
@@ -521,9 +635,12 @@ export const financialController = {
         totalGrossSettled,
         totalPelunasanNet: totalPelunasanNet + histInPeriod,
         totalOtherIncome,
-        saldoAkhirAR: carryForwardPiutang + omsetKeseluruhan - totalGrossSettled - histInPeriod,
+        totalReturnCreditAmount: periodReturnCreditAmount,
+        refundDueAmount: outstandingReturnRefund,
+        refundPaidAmount: returnRefundPaidInPeriod,
+        saldoAkhirAR: Math.max(carryForwardPiutang + grossSalesInPeriod - totalGrossSettled - periodReceivableCredits - histInPeriod, 0),
         transactionCount: transactions.filter(t =>
-          t.type === 'sale_settled' || t.type === 'sale_pending' || t.type === 'settlement' || t.type === 'other_income'
+          t.type === 'sale_settled' || t.type === 'sale_pending' || t.type === 'settlement' || t.type === 'other_income' || t.type === 'sales_return_credit' || t.type === 'sales_return_refund_due' || t.type === 'return_refund_paid'
         ).length,
       };
 
@@ -814,6 +931,7 @@ export const financialController = {
 
   async getOmsetBreakdown(_req: Request, res: Response, next: NextFunction) {
     try {
+      const returnWhere = { status: SaleReturnStatus.DAMAGED, processedAt: { [Op.ne]: null } };
       // 1. Monthly Breakdown
       const monthly = await Sale.findAll({
         attributes: [
@@ -859,7 +977,43 @@ export const financialController = {
         },
       }) || 0;
 
-      return successResponse(res, { monthly, yearly, grandTotal }, 'Omset breakdown retrieved successfully', 200);
+      const monthlyCredits: any[] = await SaleReturn.findAll({
+        attributes: [
+          [sequelize.fn('YEAR', sequelize.col('processedAt')), 'year'],
+          [sequelize.fn('MONTH', sequelize.col('processedAt')), 'month'],
+          [sequelize.fn('SUM', sequelize.col('returnCreditAmount')), 'total'],
+        ],
+        where: returnWhere,
+        group: [sequelize.fn('YEAR', sequelize.col('processedAt')), sequelize.fn('MONTH', sequelize.col('processedAt'))],
+        raw: true,
+      }) as any;
+      const yearlyCredits: any[] = await SaleReturn.findAll({
+        attributes: [
+          [sequelize.fn('YEAR', sequelize.col('processedAt')), 'year'],
+          [sequelize.fn('SUM', sequelize.col('returnCreditAmount')), 'total'],
+        ],
+        where: returnWhere,
+        group: [sequelize.fn('YEAR', sequelize.col('processedAt'))],
+        raw: true,
+      }) as any;
+      const creditByMonth = new Map(monthlyCredits.map((row) => [`${row.year}-${row.month}`, Number(row.total || 0)]));
+      const creditByYear = new Map(yearlyCredits.map((row) => [String(row.year), Number(row.total || 0)]));
+      const adjustedMonthly = (monthly as any[]).map((row) => ({
+        ...row,
+        total: Math.max(Number(row.total || 0) - (creditByMonth.get(`${row.year}-${row.month}`) || 0), 0),
+      }));
+      const adjustedYearly = (yearly as any[]).map((row) => ({
+        ...row,
+        total: Math.max(Number(row.total || 0) - (creditByYear.get(String(row.year)) || 0), 0),
+      }));
+      const totalReturnCredits = Number(await SaleReturn.sum('returnCreditAmount', { where: returnWhere }) || 0);
+
+      return successResponse(res, {
+        monthly: adjustedMonthly,
+        yearly: adjustedYearly,
+        grandTotal: Math.max(Number(grandTotal) - totalReturnCredits, 0),
+        totalReturnCredits,
+      }, 'Omset breakdown retrieved successfully', 200);
     } catch (error) {
       return next(error);
     }

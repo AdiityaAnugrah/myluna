@@ -173,6 +173,13 @@ export default function ReturnsPage() {
                       Pesanan: <strong>{row.sale?.saleNumber || '-'}</strong>
                       {' '}• Customer: <strong>{row.sale?.customerName || '-'}</strong>
                     </p>
+                    <p className="text-sm">Alamat retur: <strong>{row.returnAddress === 'PUSAT' ? 'Pusat' : row.returnAddress === 'BSB' ? 'BSB' : 'Belum ditentukan'}</strong></p>
+                    {row.returnAddress === 'PUSAT' && row.arrivalDeadlineAt && row.status === 'WAITING_ITEM_RETURN' && (
+                      <p className={Date.now() > new Date(row.arrivalDeadlineAt).getTime() ? 'text-sm font-medium text-red-600' : 'text-sm text-muted-foreground'}>
+                        Batas konfirmasi TCP: {new Date(row.arrivalDeadlineAt).toLocaleString('id-ID')}
+                        {Date.now() > new Date(row.arrivalDeadlineAt).getTime() ? ' • Terlewat' : ''}
+                      </p>
+                    )}
                     <p className="text-sm text-muted-foreground">{statusDescription(row.status, isUser)}</p>
                     {!isUser && <p className="text-sm text-muted-foreground">{row.reason}</p>}
                     <p className="text-xs text-muted-foreground">

@@ -677,6 +677,8 @@ export type SaleReturnDecision = 'RESTOCK' | 'DAMAGED' | 'RESEND';
 
 export type ReturnSourceType = 'DIRECT' | 'COMPLAINT';
 
+export type ReturnAddress = 'PUSAT' | 'BSB';
+
 export type ReturnInspectionResult = 'GOOD' | 'NOT_GOOD';
 
 export type ReturnFinalOutcome =
@@ -750,6 +752,17 @@ export interface SaleReturn {
   rejectionReason?: string | null;
   sourceType?: ReturnSourceType | null;
   sourceComplaintId?: string | null;
+  returnAddress?: ReturnAddress | null;
+  arrivalDeadlineAt?: string | null;
+  returnCreditAmount?: string;
+  receivableCreditAmount?: string;
+  refundDueAmount?: string;
+  refundPaidAmount?: string;
+  refundStatus?: 'NOT_REQUIRED' | 'PENDING' | 'REFUNDED';
+  refundPaidAt?: string | null;
+  refundPaymentMethod?: 'CASH' | 'BANK' | 'PLATFORM' | null;
+  refundReference?: string | null;
+  refundNotes?: string | null;
   inspectionResult?: ReturnInspectionResult | null;
   finalOutcome?: ReturnFinalOutcome | null;
   lossAmount?: string | null;

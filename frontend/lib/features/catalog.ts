@@ -78,6 +78,7 @@ export const navigationGroups: NavigationGroup[] = [
       { name: 'Penjualan', href: '/sales', icon: ShoppingBag, featureKey: 'sales' },
       { name: 'Proses Penjualan', href: '/sales/process', icon: FileCheck, featureKey: 'sales-process', notificationKey: 'pendingSales' },
       { name: 'Komplen', href: '/complaints', icon: MessageSquareWarning, featureKey: 'complaints', notificationKey: 'complaints' },
+      { name: 'Retur Penjualan', href: '/returns', icon: FileText, featureKey: 'returns', notificationKey: 'returns', navRoles: ['USER', 'TCP', 'ADMIN', 'SUPER_ADMIN', 'DEV'] },
     ],
   },
   {

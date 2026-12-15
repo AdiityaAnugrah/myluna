@@ -23,6 +23,11 @@ export enum ReturnSourceType {
   COMPLAINT = 'COMPLAINT',
 }
 
+export enum ReturnAddress {
+  PUSAT = 'PUSAT',
+  BSB = 'BSB',
+}
+
 export enum ReturnInspectionResult {
   GOOD = 'GOOD',
   NOT_GOOD = 'NOT_GOOD',
@@ -60,6 +65,17 @@ interface SaleReturnAttributes {
   rejectionReason: string | null;
   sourceType: ReturnSourceType | null;
   sourceComplaintId: string | null;
+  returnAddress: ReturnAddress | null;
+  arrivalDeadlineAt: Date | null;
+  returnCreditAmount: string;
+  receivableCreditAmount: string;
+  refundDueAmount: string;
+  refundPaidAmount: string;
+  refundStatus: string;
+  refundPaidAt: Date | null;
+  refundPaymentMethod: string | null;
+  refundReference: string | null;
+  refundNotes: string | null;
   inspectionResult: ReturnInspectionResult | null;
   finalOutcome: ReturnFinalOutcome | null;
   lossAmount: string | null;
@@ -95,6 +111,17 @@ interface SaleReturnCreationAttributes
     | 'rejectionReason'
     | 'sourceType'
     | 'sourceComplaintId'
+    | 'returnAddress'
+    | 'arrivalDeadlineAt'
+    | 'returnCreditAmount'
+    | 'receivableCreditAmount'
+    | 'refundDueAmount'
+    | 'refundPaidAmount'
+    | 'refundStatus'
+    | 'refundPaidAt'
+    | 'refundPaymentMethod'
+    | 'refundReference'
+    | 'refundNotes'
     | 'inspectionResult'
     | 'finalOutcome'
     | 'lossAmount'
@@ -137,6 +164,17 @@ class SaleReturn
   declare rejectionReason: string | null;
   declare sourceType: ReturnSourceType | null;
   declare sourceComplaintId: string | null;
+  declare returnAddress: ReturnAddress | null;
+  declare arrivalDeadlineAt: Date | null;
+  declare returnCreditAmount: string;
+  declare receivableCreditAmount: string;
+  declare refundDueAmount: string;
+  declare refundPaidAmount: string;
+  declare refundStatus: string;
+  declare refundPaidAt: Date | null;
+  declare refundPaymentMethod: string | null;
+  declare refundReference: string | null;
+  declare refundNotes: string | null;
   declare inspectionResult: ReturnInspectionResult | null;
   declare finalOutcome: ReturnFinalOutcome | null;
   declare lossAmount: string | null;
@@ -252,6 +290,55 @@ SaleReturn.init(
     },
     sourceComplaintId: {
       type: DataTypes.UUID,
+      allowNull: true,
+    },
+    returnAddress: {
+      type: DataTypes.ENUM(...Object.values(ReturnAddress)),
+      allowNull: true,
+    },
+    arrivalDeadlineAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    returnCreditAmount: {
+      type: DataTypes.DECIMAL(15, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    receivableCreditAmount: {
+      type: DataTypes.DECIMAL(15, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    refundDueAmount: {
+      type: DataTypes.DECIMAL(15, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    refundPaidAmount: {
+      type: DataTypes.DECIMAL(15, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
+    refundStatus: {
+      type: DataTypes.STRING(30),
+      allowNull: false,
+      defaultValue: 'NOT_REQUIRED',
+    },
+    refundPaidAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    refundPaymentMethod: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+    },
+    refundReference: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+    refundNotes: {
+      type: DataTypes.TEXT,
       allowNull: true,
     },
     inspectionResult: {

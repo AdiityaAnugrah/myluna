@@ -5,7 +5,6 @@ import { useParams, useRouter } from 'next/navigation';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useReturn, useWriteOffReturn } from '@/lib/hooks/useReturns';
@@ -23,9 +22,6 @@ export default function ReturnWriteOffPage() {
   const returnData = returnQuery.data?.data;
   const [inspectionNotes, setInspectionNotes] = useState('');
   const [finalOutcomeNotes, setFinalOutcomeNotes] = useState('');
-  const [lossAmount, setLossAmount] = useState('');
-  const [incomeLostAmount, setIncomeLostAmount] = useState('');
-  const [qtyMap, setQtyMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (returnData && !canProcessRole) {
@@ -38,9 +34,9 @@ export default function ReturnWriteOffPage() {
     () =>
       items.map((item) => ({
         returnItemId: item.id,
-        qtyWrittenOff: Number(qtyMap[item.id] ?? item.qtyRequested),
+        qtyWrittenOff: item.qtyRequested,
       })),
-    [items, qtyMap]
+    [items]
   );
 
   if (returnQuery.isLoading) {
@@ -78,49 +74,24 @@ export default function ReturnWriteOffPage() {
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Retur Hangus</h1>
-          <p className="mt-1 text-muted-foreground">Barang tidak masuk stok dan dicatat sebagai kerugian.</p>
+          <p className="mt-1 text-muted-foreground">Semua barang retur dianggap tidak layak jual. Nilai kerugian dihitung otomatis dari item penjualan asal dan barang tidak ditambahkan ke stok jual.</p>
         </div>
-        <Button variant="outline" onClick={() => router.push(`/returns/${params.id}/repair`)}>
-          Pilih Revisi
-        </Button>
       </div>
 
       <Card>
         <CardHeader><CardTitle>Item Hangus</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           {items.map((item) => (
-            <div key={item.id} className="grid gap-3 rounded-md border p-3 md:grid-cols-[1fr_160px] md:items-center">
+            <div key={item.id} className="rounded-md border p-3">
               <div>
                 <p className="font-medium">{item.product?.name || item.productId}</p>
                 <p className="text-sm text-muted-foreground">
                   Qty retur: {item.qtyRequested}{item.variantName ? ` • Varian: ${item.variantName}` : ''}
                 </p>
-              </div>
-              <div className="space-y-1">
-                <Label>Qty hangus</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={item.qtyRequested}
-                  value={qtyMap[item.id] ?? item.qtyRequested}
-                  onChange={(event) =>
-                    setQtyMap((prev) => ({ ...prev, [item.id]: Number(event.target.value || 0) }))
-                  }
-                />
+                <p className="text-sm font-medium">Qty dicatat tidak layak jual: {item.qtyRequested}</p>
               </div>
             </div>
           ))}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Nilai Kerugian</Label>
-              <Input type="number" min={0} value={lossAmount} onChange={(event) => setLossAmount(event.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label>Pendapatan Tidak Masuk</Label>
-              <Input type="number" min={0} value={incomeLostAmount} onChange={(event) => setIncomeLostAmount(event.target.value)} />
-            </div>
-          </div>
 
           <div className="space-y-2">
             <Label>Catatan Inspeksi</Label>
@@ -133,7 +104,7 @@ export default function ReturnWriteOffPage() {
 
           <Button
             variant="destructive"
-            disabled={!canProcess || writeOffReturn.isPending || payloadItems.some((item) => item.qtyWrittenOff <= 0)}
+            disabled={!canProcess || writeOffReturn.isPending}
             onClick={() =>
               writeOffReturn.mutate(
                 {
@@ -141,8 +112,6 @@ export default function ReturnWriteOffPage() {
                   data: {
                     inspectionNotes,
                     finalOutcomeNotes,
-                    lossAmount: lossAmount ? Number(lossAmount) : undefined,
-                    incomeLostAmount: incomeLostAmount ? Number(incomeLostAmount) : undefined,
                     items: payloadItems,
                   },
                 },

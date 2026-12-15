@@ -327,12 +327,15 @@ export default function FinancialSummaryPage() {
       ['Piutang Awal / Uang Belum Masuk dari Periode Sebelumnya', Number(summary.saldoAwalPiutang || 0)],
       ['+ Penjualan Baru pada Periode Ini', Number(summary.omsetKeseluruhan || 0)],
       ['- Uang Masuk / Pelunasan yang Sudah Diterima', Number(summary.totalPelunasanNet || 0)],
+      ['- Nota Kredit Retur yang Mengurangi Piutang', Number(summary.totalReturnCreditAmount || 0)],
       ['= Sisa Uang yang Belum Masuk', Number(summary.saldoAkhirAR || summary.sisaPiutangAkhir || 0)],
       [],
       ['RINGKASAN UANG MASUK', 'Nominal'],
       ['Total Penjualan yang Sudah Lunas', Number(summary.totalGrossSettled || 0)],
       ['Potongan Admin / Platform', Number(summary.totalSelisih || 0)],
       ['Uang Bersih yang Diterima', Number(summary.danaBersih || 0)],
+      ['Refund Retur Menunggu Pembayaran', Number(summary.refundDueAmount || 0)],
+      ['Refund Retur Sudah Dibayar pada Periode Ini', Number(summary.refundPaidAmount || 0)],
       ['Penjualan Baru yang Belum Lunas', Number(summary.piutang || 0)],
       ['Jumlah Data Transaksi', Number(summary.transactionCount || transactions.length || 0)],
     ];
@@ -365,6 +368,9 @@ export default function FinancialSummaryPage() {
       settlement_fee: 'Potongan Platform',
       historical_settlement: 'Uang Masuk Piutang Lama',
       other_income: 'Pendapatan Lain',
+      sales_return_credit: 'Nota Kredit Retur (Mengurangi Piutang)',
+      sales_return_refund_due: 'Refund Retur Menunggu Pembayaran',
+      return_refund_paid: 'Refund Retur Dibayar',
       cancelled: 'Dibatalkan',
     };
     const rowsByType = (types: string[]) => transactions.filter((row: any) => types.includes(String(row.type || '')));
@@ -663,7 +669,7 @@ export default function FinancialSummaryPage() {
             <Wallet className="h-5 w-5 text-indigo-500" />
             Ringkasan Piutang Periode Ini
           </CardTitle>
-          <p className="text-xs text-muted-foreground">Saldo Awal + Penjualan Baru − Pelunasan Diterima = Sisa Piutang</p>
+          <p className="text-xs text-muted-foreground">Saldo Awal + Penjualan − Pelunasan − Nota Kredit Retur = Sisa Piutang</p>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -747,6 +753,15 @@ export default function FinancialSummaryPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-base">Dampak Retur Penjualan</CardTitle></CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+          <div><p className="text-muted-foreground">Nota kredit retur periode ini</p><p className="font-semibold">{formatCurrency(summary.totalReturnCreditAmount || 0)}</p></div>
+          <div><p className="text-muted-foreground">Refund menunggu pembayaran</p><p className="font-semibold">{formatCurrency(summary.refundDueAmount || 0)}</p></div>
+          <div><p className="text-muted-foreground">Refund sudah dibayar periode ini</p><p className="font-semibold">{formatCurrency(summary.refundPaidAmount || 0)}</p></div>
+        </CardContent>
+      </Card>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

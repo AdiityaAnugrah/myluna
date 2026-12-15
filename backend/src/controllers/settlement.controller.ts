@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { Settlement, SettlementRequest, SettlementRequestStatus, Sale, SaleItem, Product, User, ChangeRequest } from '../models';
+import { Settlement, SettlementRequest, SettlementRequestStatus, Sale, SaleItem, Product, User, ChangeRequest, SaleReturn, SaleReturnStatus } from '../models';
 import { successResponse } from '../utils/response';
 import { AppError } from '../utils/errors';
 import { sequelize } from '../config/database';
@@ -248,13 +248,22 @@ export const settlementController = {
       assertUserDateIsToday(req.user?.roleName, settlementDate, 'Tanggal pelunasan');
 
       // Validate sale exists and is PROCESSED
-      const sale = await Sale.findByPk(saleId, { transaction });
+      const sale = await Sale.findByPk(saleId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!sale) {
         throw new AppError('Sale not found', 404);
       }
 
       if (sale.status !== 'PROCESSED') {
         throw new AppError('Only processed sales can be settled', 400);
+      }
+
+      const receivableCredit = Number(await SaleReturn.sum('receivableCreditAmount', {
+        where: { saleId, status: SaleReturnStatus.DAMAGED },
+        transaction,
+      }) || 0);
+      const adjustedGrossAmount = Math.max(parseFloat(sale.totalAmount as any) - receivableCredit, 0);
+      if (adjustedGrossAmount <= 0) {
+        throw new AppError('Penjualan ini sudah tertutup oleh retur; tidak ada piutang untuk dilunasi', 400);
       }
 
       // Check if settlement already exists for this sale
@@ -278,7 +287,7 @@ export const settlementController = {
 
       // Validate net amount
       const netAmountNum = parseFloat(netAmount);
-      const totalAmountNum = parseFloat(sale.totalAmount as any);
+      const totalAmountNum = adjustedGrossAmount;
       if (!netAmount || netAmountNum <= 0) {
         throw new AppError('Net amount must be greater than 0', 400);
       }
@@ -299,6 +308,7 @@ export const settlementController = {
           saleId,
           invoiceNumber: sale.saleNumber, // Selalu gunakan saleNumber dari penjualan
           netAmount: parseFloat(netAmount).toFixed(2),
+          grossAmount: adjustedGrossAmount.toFixed(2),
           settlementDate: new Date(settlementDate),
           proofDocument,
           notes: notes || null,
@@ -490,10 +500,19 @@ export const settlementController = {
         throw new AppError('Pengajuan pelunasan ini sudah direview', 400);
       }
 
-      const sale = await Sale.findByPk(settlementRequest.saleId, { transaction });
+      const sale = await Sale.findByPk(settlementRequest.saleId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!sale) throw new AppError('Sale not found', 404);
       if (sale.status !== 'PROCESSED') {
         throw new AppError('Only processed sales can be settled', 400);
+      }
+
+      const receivableCredit = Number(await SaleReturn.sum('receivableCreditAmount', {
+        where: { saleId: sale.id, status: SaleReturnStatus.DAMAGED },
+        transaction,
+      }) || 0);
+      const adjustedGrossAmount = Math.max(parseFloat(sale.totalAmount as any) - receivableCredit, 0);
+      if (adjustedGrossAmount <= 0 || Number(settlementRequest.netAmount) > adjustedGrossAmount) {
+        throw new AppError('Nilai pengajuan pelunasan melebihi sisa tagihan setelah retur. Buat ulang pengajuan dengan nominal terbaru.', 400);
       }
 
       const existingSettlement = await Settlement.findOne({
@@ -515,6 +534,7 @@ export const settlementController = {
           saleId: settlementRequest.saleId,
           invoiceNumber: sale.saleNumber,
           netAmount: settlementRequest.netAmount,
+          grossAmount: adjustedGrossAmount.toFixed(2),
           settlementDate: officialSettlementDate,
           proofDocument: settlementRequest.proofDocument,
           notes: settlementRequest.notes,

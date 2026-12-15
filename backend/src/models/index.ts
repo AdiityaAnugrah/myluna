@@ -38,6 +38,7 @@ import District from './District';
 import Village from './Village';
 import SaleReturn, {
   ReturnFinalOutcome as SaleReturnFinalOutcome,
+  ReturnAddress,
   ReturnInspectionResult,
   ReturnSourceType,
   SaleReturnDecision,
@@ -359,6 +360,7 @@ export {
   ReturnSourceType,
   ReturnInspectionResult,
   SaleReturnFinalOutcome,
+  ReturnAddress,
   SaleReturnItem,
   ReturnTicket,
   ReturnTicketStatus,

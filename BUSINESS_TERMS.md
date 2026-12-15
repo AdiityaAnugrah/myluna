@@ -61,7 +61,6 @@ Gunakan:
 - **Setujui pengajuan**
 - **Tolak pengajuan**
 - **Barang sudah diterima**
-- **Masuk stok**
 - **Tidak layak pakai**
 - **Barang pengganti dikirim**
 
@@ -72,6 +71,19 @@ Jangan campur dengan istilah:
 - proses barang balik
 
 > Jika perlu menjelaskan hasil akhir, pakai status resmi, bukan istilah bebas.
+
+Untuk Retur Penjualan, pilihan alamat resmi adalah **Pusat** dan **BSB**.
+Retur beralamat Pusat memerlukan konfirmasi penerimaan TCP paling lambat 2 hari
+sejak pengajuan dibuat. Kebijakan terbaru menyatakan seluruh barang retur tidak
+layak jual: barang tidak masuk kembali ke stok produk/varian; jumlah diterima dan
+dihapuskan tercatat pada detail retur. Status historis **Masuk Stok** tetap dapat
+muncul untuk catatan lama, tetapi bukan hasil yang tersedia pada alur baru.
+Setelah retur dinyatakan selesai, sistem menerbitkan nilai kredit berdasarkan
+subtotal item yang diretur. Jika penjualan belum dilunasi, nilai tersebut mengurangi
+piutang; jika penjualan sudah dilunasi, nilai tersebut menjadi refund yang harus
+dibayar. Refund baru dicatat sebagai pembayaran/expense setelah uang benar-benar
+dibayarkan, lengkap dengan metode dan referensi transaksi (atau catatan penerimaan
+untuk tunai). Penjualan asal tetap menjadi histori dan tidak dihapus atau dibatalkan.
 
 ---
 

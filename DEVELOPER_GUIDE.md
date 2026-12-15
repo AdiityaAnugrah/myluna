@@ -155,6 +155,26 @@ fitur tersambung end-to-end; telusuri pemanggil sebelum memakai atau mengaktifka
   controller, dan `workflowStatus.ts`. UI memakai label PUSAT pada beberapa status
   yang masih menyebut TCP di kode/dokumen. Perbedaan ini perlu keputusan bisnis,
   bukan penggantian istilah otomatis saat onboarding.
+- **Retur Penjualan:** menu berada pada kategori Penjualan. Pengajuan langsung
+  wajib memilih alamat `PUSAT` atau `BSB`; pilihan `PUSAT` menyimpan batas konfirmasi
+  penerimaan TCP pada 48 jam sejak pengajuan dibuat. TCP mengonfirmasi barang tiba
+  melalui aksi penerimaan yang mengubah status ke `ITEM_RECEIVED`; batas waktu
+  ditampilkan dan ditandai terlewat, tidak menghalangi pencatatan penerimaan.
+  Retur dari Komplen dan website ditetapkan ke PUSAT dengan aturan 48 jam.
+  Kebijakan baru: seluruh unit retur tidak layak jual; inspeksi hanya boleh mencatat
+  `NOT_GOOD`, penyelesaian mencatat `qtyWrittenOff`, dan produk/varian tidak mendapat
+  stok masuk. Rute restock/perbaikan dihapus; data status restock lama tetap dibaca.
+  Barang pengganti (jika diproses) tetap mengurangi stok unit pengganti. Sale asal
+  tidak dibatalkan; nilai kredit retur dihitung dari subtotal item asal. Jika sale
+  belum lunas, kredit mengurangi nilai piutang dan nominal gross settlement
+  berikutnya; jika sale sudah lunas, kredit menjadi refund terutang. Pencatatan
+  pembayaran refund membuat Expense `OTHER` hanya setelah dana benar-benar dibayar,
+  dengan metode, referensi (untuk bank/platform), dan catatan penerimaan (untuk tunai).
+  `returnCreditAmount`, `receivableCreditAmount`, `refundDueAmount`, serta status dan
+  metadata pembayaran disimpan di `sale_returns`; perubahan skema ada pada migration
+  `20261215000002-add-return-credit-and-refund-accounting.ts`. Nilai retur mengurangi
+  omzet, kredit piutang mengurangi AR, dan refund tunai yang telah dibayar mengurangi
+  dana bersih pada tanggal pembayaran. Penjualan asal tetap utuh untuk histori.
 
 ## Akses dan fitur
 

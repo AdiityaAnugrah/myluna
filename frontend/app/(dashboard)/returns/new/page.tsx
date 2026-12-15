@@ -27,6 +27,7 @@ export default function NewReturnPage() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
   const [reason, setReason] = useState('');
+  const [returnAddress, setReturnAddress] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
   const [itemQtyMap, setItemQtyMap] = useState<Record<string, number>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -55,6 +56,7 @@ export default function NewReturnPage() {
 
   const missingFields = [
     !selectedSale ? 'Penjualan' : '',
+    !returnAddress ? 'Alamat Retur' : '',
     selectedItems.length === 0 ? 'Item Retur' : '',
     reason.trim().length < 5 ? 'Alasan Retur (min. 5 karakter)' : '',
     photos.length === 0 ? 'Foto Bukti Retur' : '',
@@ -73,6 +75,7 @@ export default function NewReturnPage() {
 
     const formData = new FormData();
     formData.append('saleId', selectedSale.id);
+    formData.append('returnAddress', returnAddress);
     formData.append('reason', reason.trim());
     formData.append('items', JSON.stringify(selectedItems));
     photos.forEach((photo) => formData.append('evidencePhotos', photo));
@@ -204,6 +207,25 @@ export default function NewReturnPage() {
             </div>
           )}
           {submitAttempted && selectedSale && selectedItems.length === 0 && <FormFieldError message="Pilih minimal 1 item dan isi qty retur." />}
+
+          <div className="space-y-2">
+            <Label htmlFor="return-address">Alamat Retur</Label>
+            <select
+              id="return-address"
+              value={returnAddress}
+              onChange={(event) => setReturnAddress(event.target.value)}
+              aria-invalid={submitAttempted && !returnAddress}
+              className={cn('flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm', submitAttempted && !returnAddress && errorInputClass)}
+            >
+              <option value="">Pilih alamat retur...</option>
+              <option value="PUSAT">Pusat</option>
+              <option value="BSB">BSB</option>
+            </select>
+            {submitAttempted && !returnAddress && <FormFieldError message="Pilih alamat Pusat atau BSB." />}
+            {returnAddress === 'PUSAT' && (
+              <p className="text-xs text-muted-foreground">Untuk alamat Pusat, tim TCP mengonfirmasi barang diterima. Batas konfirmasi: 2 hari sejak pengajuan dibuat.</p>
+            )}
+          </div>
 
           <div className="space-y-2">
             <Label>Alasan Retur</Label>

@@ -96,7 +96,7 @@ export function useInspectReturn() {
     }: {
       id: string;
       data: {
-        inspectionResult: 'GOOD' | 'NOT_GOOD';
+        inspectionResult: 'NOT_GOOD';
         inspectionNotes?: string;
       };
     }) => returnsApi.inspect(id, data),
@@ -107,23 +107,6 @@ export function useInspectReturn() {
     },
     onError: (error: unknown) => {
       toast.error(getErrorMessage(error, 'Gagal menyimpan inspeksi retur'));
-    },
-  });
-}
-
-export function useRestockReturn() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: { inspectionNotes?: string; items: Array<{ returnItemId: string; qtyReceived: number }> } }) =>
-      returnsApi.restock(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['returns'] });
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-      queryClient.invalidateQueries({ queryKey: ['stock'] });
-      toast.success('Retur berhasil dimasukkan ke stok');
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Gagal memproses restock retur'));
     },
   });
 }
@@ -139,8 +122,6 @@ export function useWriteOffReturn() {
       data: {
         inspectionNotes?: string;
         finalOutcomeNotes?: string;
-        lossAmount?: number;
-        incomeLostAmount?: number;
         items: Array<{ returnItemId: string; qtyWrittenOff: number; itemNotes?: string }>;
       };
     }) => returnsApi.writeOff(id, data),
@@ -157,65 +138,20 @@ export function useWriteOffReturn() {
   });
 }
 
-export function useRepairRestockReturn() {
+export function useRefundReturn() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      data,
-    }: {
-      id: string;
-      data: {
-        inspectionNotes?: string;
-        repairNotes?: string;
-        finalOutcomeNotes?: string;
-        repairCost?: number;
-        incomeLostAmount?: number;
-        items: Array<{
-          returnItemId: string;
-          qtyRepaired: number;
-          qtyRestocked: number;
-          itemNotes?: string;
-        }>;
-      };
-    }) => returnsApi.repairRestock(id, data),
+    mutationFn: ({ id, data }: { id: string; data: { paymentMethod: 'CASH' | 'BANK' | 'PLATFORM'; reference?: string; notes?: string } }) =>
+      returnsApi.refund(id, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['returns'] });
       queryClient.invalidateQueries({ queryKey: ['returns', 'detail', variables.id] });
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-      queryClient.invalidateQueries({ queryKey: ['stock'] });
-      queryClient.invalidateQueries({ queryKey: ['expense'] });
       queryClient.invalidateQueries({ queryKey: ['financial'] });
-      toast.success('Retur revisi berhasil dikembalikan ke stok');
+      queryClient.invalidateQueries({ queryKey: ['expense'] });
+      toast.success('Refund retur berhasil dicatat');
     },
     onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Gagal memproses retur revisi'));
-    },
-  });
-}
-
-export function useDamageReturn() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      data,
-    }: {
-      id: string;
-      data: {
-        inspectionNotes?: string;
-        financialImpactAmount?: number;
-        items: Array<{ returnItemId: string; qtyReceived: number }>;
-      };
-    }) => returnsApi.damaged(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['returns'] });
-      queryClient.invalidateQueries({ queryKey: ['expense'] });
-      queryClient.invalidateQueries({ queryKey: ['financial'] });
-      toast.success('Retur berhasil ditandai tidak layak pakai');
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Gagal menandai retur tidak layak pakai'));
+      toast.error(getErrorMessage(error, 'Gagal mencatat refund retur'));
     },
   });
 }

@@ -18,6 +18,7 @@ export interface OmsetBreakdownResponse {
     monthly: { month: number; year: number; total: number }[];
     yearly: { year: number; total: number }[];
     grandTotal: number;
+    totalReturnCredits?: number;
   };
 }
 

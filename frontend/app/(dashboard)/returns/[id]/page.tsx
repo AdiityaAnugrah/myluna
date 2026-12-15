@@ -6,6 +6,7 @@ import { useAuthStore } from '@/lib/stores/auth';
 import {
   useReceiveReturn,
   useReturn,
+  useRefundReturn,
   useReviewReturn,
 } from '@/lib/hooks/useReturns';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
@@ -100,12 +101,16 @@ export default function ReturnDetailPage() {
   const returnQuery = useReturn(params.id);
   const reviewMutation = useReviewReturn();
   const receiveMutation = useReceiveReturn();
+  const refundMutation = useRefundReturn();
 
   const returnData = returnQuery.data?.data;
   const returnItems = returnData?.items || [];
 
   const [rejectionReason, setRejectionReason] = useState('');
   const [receivedPhotos, setReceivedPhotos] = useState<File[]>([]);
+  const [refundPaymentMethod, setRefundPaymentMethod] = useState<'CASH' | 'BANK' | 'PLATFORM'>('BANK');
+  const [refundReference, setRefundReference] = useState('');
+  const [refundNotes, setRefundNotes] = useState('');
   if (returnQuery.isLoading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
@@ -159,9 +164,24 @@ export default function ReturnDetailPage() {
           <p className="text-xs text-muted-foreground">{progressLabel(returnData.status)}</p>
           <p>Alasan: {returnData.reason}</p>
           <p>Tanggal Pengajuan: {new Date(returnData.requestDate).toLocaleDateString('id-ID')}</p>
+          <p>Alamat Retur: <strong>{returnData.returnAddress === 'PUSAT' ? 'Pusat' : returnData.returnAddress === 'BSB' ? 'BSB' : 'Belum ditentukan (retur lama)'}</strong></p>
+          {returnData.returnAddress === 'PUSAT' && returnData.arrivalDeadlineAt && (
+            <p className={returnData.status === 'WAITING_ITEM_RETURN' && Date.now() > new Date(returnData.arrivalDeadlineAt).getTime() ? 'font-medium text-red-600' : 'text-muted-foreground'}>
+              Batas konfirmasi penerimaan oleh TCP: {new Date(returnData.arrivalDeadlineAt).toLocaleString('id-ID')}
+              {returnData.status === 'WAITING_ITEM_RETURN' && Date.now() > new Date(returnData.arrivalDeadlineAt).getTime() ? ' • Terlewat' : ''}
+            </p>
+          )}
           {returnData.rejectionReason && <p>Alasan Ditolak: {returnData.rejectionReason}</p>}
           {returnData.inspectionDecision && !isUser && <p>Keputusan Akhir: {returnData.inspectionDecision}</p>}
           {returnData.inspectionNotes && <p>Catatan Inspeksi: {returnData.inspectionNotes}</p>}
+          {returnData.status === 'DAMAGED' && (
+            <div className="mt-3 space-y-1 border-t pt-3">
+              <p>Nilai kredit retur: <strong>Rp {Number(returnData.returnCreditAmount || 0).toLocaleString('id-ID')}</strong></p>
+              <p>Kredit untuk piutang: <strong>Rp {Number(returnData.receivableCreditAmount || 0).toLocaleString('id-ID')}</strong></p>
+              <p>Refund yang harus dibayar: <strong>Rp {Number(returnData.refundDueAmount || 0).toLocaleString('id-ID')}</strong></p>
+              <p>Status refund: <strong>{returnData.refundStatus === 'REFUNDED' ? 'Sudah dibayar' : returnData.refundStatus === 'PENDING' ? 'Menunggu pembayaran' : 'Tidak ada refund'}</strong></p>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -177,6 +197,16 @@ export default function ReturnDetailPage() {
                 Qty jual: {item.qtySold} • Qty retur: {item.qtyRequested}
                 {item.variantName ? ` • Varian: ${item.variantName}` : ''}
               </p>
+              {returnData.status === 'DAMAGED' && (
+                <p className="mt-1 text-muted-foreground">
+                  Qty diterima: {item.qtyReceived ?? 0} • Qty dicatat tidak layak jual: {item.qtyWrittenOff ?? 0}
+                </p>
+              )}
+              {returnData.status === 'RESENT' && (
+                <p className="mt-1 text-muted-foreground">
+                  Qty barang retur diterima: {item.qtyReceived ?? 0} • Qty barang pengganti: {item.replacementQty ?? 0}
+                </p>
+              )}
               {item.replacementProduct && (
                 <p className="text-muted-foreground">
                   Pengganti: {item.replacementProduct.name} • Qty {item.replacementQty}
@@ -242,7 +272,7 @@ export default function ReturnDetailPage() {
       {canProcess && returnData.status === 'WAITING_ITEM_RETURN' && (
         <Card>
           <CardHeader>
-            <CardTitle>Konfirmasi Barang Sudah Sampai</CardTitle>
+            <CardTitle>Konfirmasi Barang Sudah Sampai{returnData.returnAddress === 'PUSAT' ? ' — Pusat (TCP)' : ''}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -275,7 +305,7 @@ export default function ReturnDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Barang sudah diterima dan siap masuk tahap inspeksi langsung di modul Retur. Flow baru akan diproses tanpa Tiket Retur.
+              Barang retur selalu dicatat tidak layak jual dan tidak akan ditambahkan ke stok jual. Lanjutkan untuk mencatat kuantitas barang yang dihapuskan.
             </p>
             <Button onClick={() => router.push(`/returns/${returnData.id}/inspection`)}>
               Lanjut Inspeksi Retur
@@ -283,6 +313,31 @@ export default function ReturnDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      {(role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'DEV') &&
+        returnData.status === 'DAMAGED' && returnData.refundStatus === 'PENDING' && (
+          <Card>
+            <CardHeader><CardTitle>Catat Pembayaran Refund</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Pembayaran hanya dicatat setelah uang benar-benar dikirim. Nominal: <strong>Rp {Number(returnData.refundDueAmount || 0).toLocaleString('id-ID')}</strong>.
+              </p>
+              <div className="space-y-2">
+                <Label>Metode pembayaran</Label>
+                <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={refundPaymentMethod} onChange={(event) => setRefundPaymentMethod(event.target.value as typeof refundPaymentMethod)}>
+                  <option value="BANK">Transfer bank</option>
+                  <option value="CASH">Tunai</option>
+                  <option value="PLATFORM">Saldo / platform</option>
+                </select>
+              </div>
+              <div className="space-y-2"><Label>Referensi transaksi</Label><Input value={refundReference} onChange={(event) => setRefundReference(event.target.value)} placeholder="Nomor referensi transfer / payout" /></div>
+              <div className="space-y-2"><Label>Catatan</Label><Textarea rows={2} value={refundNotes} onChange={(event) => setRefundNotes(event.target.value)} placeholder="Opsional" /></div>
+              <Button disabled={refundMutation.isPending || (refundPaymentMethod !== 'CASH' && refundReference.trim().length < 3) || (refundPaymentMethod === 'CASH' && refundNotes.trim().length < 3)} onClick={() => refundMutation.mutate({ id: returnData.id, data: { paymentMethod: refundPaymentMethod, reference: refundReference.trim() || undefined, notes: refundNotes.trim() || undefined } })}>
+                {refundMutation.isPending ? 'Menyimpan...' : 'Konfirmasi Refund Sudah Dibayar'}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
     </div>
   );
 }

@@ -29,19 +29,15 @@ export default function ReturnInspectionPage() {
     }
   }, [canProcess, params.id, returnData, router]);
 
-  const submitInspection = (inspectionResult: 'GOOD' | 'NOT_GOOD') => {
+  const submitInspection = () => {
     inspectReturn.mutate(
       {
         id: params.id,
-        data: { inspectionResult, inspectionNotes: inspectionNotes.trim() || undefined },
+        data: { inspectionResult: 'NOT_GOOD', inspectionNotes: inspectionNotes.trim() || undefined },
       },
       {
         onSuccess: () => {
-          router.push(
-            inspectionResult === 'GOOD'
-              ? `/returns/${params.id}/restock`
-              : `/returns/${params.id}/write-off`
-          );
+          router.push(`/returns/${params.id}/write-off`);
         },
       }
     );
@@ -87,7 +83,7 @@ export default function ReturnInspectionPage() {
       <div>
         <h1 className="text-3xl font-bold">Inspeksi Retur</h1>
         <p className="mt-1 text-muted-foreground">
-          Tentukan kondisi barang retur sebelum masuk ke keputusan akhir.
+          Sesuai kebijakan retur, seluruh barang yang kembali dicatat sebagai tidak layak jual.
         </p>
       </div>
 
@@ -100,6 +96,7 @@ export default function ReturnInspectionPage() {
           <p>Pesanan: {returnData.sale?.saleNumber || '-'}</p>
           <p>Customer: {returnData.sale?.customerName || '-'}</p>
           <p>Status: {returnData.status}</p>
+          <p>Alamat retur: {returnData.returnAddress === 'PUSAT' ? 'Pusat' : returnData.returnAddress === 'BSB' ? 'BSB' : 'Belum ditentukan'}</p>
           {!canInspect && (
             <p className="text-destructive">
               Inspeksi hanya bisa dilakukan saat status barang sudah diterima.
@@ -123,24 +120,16 @@ export default function ReturnInspectionPage() {
             />
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <Button
-              disabled={!canInspect || inspectReturn.isPending}
-              onClick={() => submitInspection('GOOD')}
-            >
-              Barang Layak Pakai
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={!canInspect || inspectReturn.isPending}
-              onClick={() => submitInspection('NOT_GOOD')}
-            >
-              Barang Tidak Layak
-            </Button>
-          </div>
+          <Button
+            variant="destructive"
+            disabled={!canInspect || inspectReturn.isPending}
+            onClick={submitInspection}
+          >
+            {inspectReturn.isPending ? 'Menyimpan...' : 'Catat Barang Tidak Layak Jual'}
+          </Button>
 
           <p className="text-xs text-muted-foreground">
-            Barang layak akan lanjut ke halaman masuk stok. Barang tidak layak akan lanjut ke keputusan hangus atau revisi.
+            Barang retur tidak akan ditambahkan kembali ke stok jual. Jumlah yang dimusnahkan/dihapuskan dicatat pada penyelesaian retur.
           </p>
         </CardContent>
       </Card>
