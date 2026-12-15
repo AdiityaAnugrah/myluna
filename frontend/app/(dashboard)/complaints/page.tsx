@@ -47,7 +47,6 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getImageUrl } from '@/lib/utils/url';
 import { cn } from '@/lib/utils';
 import { PreviewableImage } from '@/components/ui/previewable-image';
-import { ComplaintReturnMenu } from '@/components/complaint-return-menu';
 import { getTodayDateInputValue, getUserTodayDateInputProps } from '@/lib/utils/dateGuard';
 import { isUserLikeRole } from '@/lib/utils/roles';
 import { notify } from '@/lib/notify';
@@ -468,8 +467,6 @@ export default function ComplaintsPage() {
           </p>
         </div>
       </div>
-
-      <ComplaintReturnMenu active="complaints" role={role} />
 
       {canCreate && (
         <Card>

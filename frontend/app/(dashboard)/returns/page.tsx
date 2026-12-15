@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { useAuthStore } from '@/lib/stores/auth';
 import { useReturns } from '@/lib/hooks/useReturns';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
-import { ComplaintReturnMenu } from '@/components/complaint-return-menu';
 import { isUserLikeRole } from '@/lib/utils/roles';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -108,8 +107,6 @@ export default function ReturnsPage() {
           )}
         </div>
       </div>
-
-      <ComplaintReturnMenu active="returns" role={role} />
 
       <Card>
         <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
