@@ -14,6 +14,8 @@ router.get('/summary', rbac(['USER', 'TCP', 'SUPER_ADMIN', 'ADMIN']), returnCont
 router.post('/', rbac(['USER', 'SUPER_ADMIN', 'ADMIN']), uploadReturnPhotos, validateUploadedFilesContent, returnController.create);
 router.get('/', rbac(['USER', 'TCP', 'SUPER_ADMIN', 'ADMIN']), returnController.getAll);
 router.get('/:id', rbac(['USER', 'TCP', 'SUPER_ADMIN', 'ADMIN']), returnController.getById);
+router.get('/:id/permanent-delete-impact', rbac(['DEV']), returnController.getPermanentDeleteImpact);
+router.delete('/:id/permanent', rbac(['DEV']), returnController.permanentlyDelete);
 router.patch('/:id/review', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), returnController.review);
 router.patch('/:id/receive', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), uploadReturnPhotos, validateUploadedFilesContent, returnController.receive);
 router.patch('/:id/inspection', rbac(['TCP', 'SUPER_ADMIN', 'ADMIN']), returnController.inspect);

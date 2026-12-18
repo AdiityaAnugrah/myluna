@@ -44,6 +44,34 @@ export function useReturn(id: string, options?: { enabled?: boolean }) {
   });
 }
 
+export function usePermanentReturnDeleteImpact(id: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ['returns', 'permanent-delete-impact', id],
+    queryFn: () => returnsApi.getPermanentDeleteImpact(id),
+    enabled: !!id && (options?.enabled ?? true),
+  });
+}
+
+export function usePermanentlyDeleteReturn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { confirmReturnNumber: string; reason: string } }) =>
+      returnsApi.permanentlyDelete(id, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['returns'] });
+      queryClient.invalidateQueries({ queryKey: ['return-tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['complaints'] });
+      queryClient.invalidateQueries({ queryKey: ['financial'] });
+      queryClient.invalidateQueries({ queryKey: ['financial-summary'] });
+      queryClient.removeQueries({ queryKey: ['returns', 'detail', variables.id] });
+      toast.success('Data retur dan data proses turunannya berhasil dihapus');
+    },
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Gagal menghapus data retur'));
+    },
+  });
+}
+
 export function useCreateReturn() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -7,15 +7,18 @@ import { sequelize } from '../config/database';
 import {
   AuditAction,
   Complaint,
+  ComplaintResolutionStatus,
   ComplaintStatus,
   Expense,
   MovementType,
   Product,
   ProductVariant,
   ReturnTicket,
+  ReturnTicketParticipant,
   ReturnTicketMessage,
   ReturnTicketMessageType,
   ReturnTicketStatus,
+  ReturnExecution,
   ReturnAddress,
   ReturnInspectionResult,
   ReturnSourceType,
@@ -274,6 +277,82 @@ async function resolveReplacementStock(options: {
   }
 
   return { product, variant };
+}
+
+async function getPermanentDeleteImpact(returnId: string, transaction?: any) {
+  const record = await SaleReturn.findByPk(returnId, {
+    include: [{ model: Sale, as: 'sale', attributes: ['id', 'saleNumber', 'status', 'totalAmount'] }],
+    transaction,
+  });
+  if (!record) throw new AppError('Data retur tidak ditemukan', 404);
+
+  const ticket = await ReturnTicket.findOne({ where: { saleReturnId: record.id }, transaction });
+  const ticketNumber = ticket?.ticketNumber || null;
+  const references = [
+    `RETURN_RESEND:${record.returnNumber}`,
+    `RETURN_RESTOCK:${record.returnNumber}`,
+    ...(ticketNumber ? [
+      `RETURN_TICKET_RESTOCK:${ticketNumber}`,
+      `RETURN_TICKET_RESEND:${ticketNumber}`,
+      `RETURN_TICKET_COMPONENT:${ticketNumber}`,
+    ] : []),
+  ];
+
+  const [itemCount, messageCount, participantCount, executionCount, linkedMovements, linkedExpenses, linkedComplaint] = await Promise.all([
+    SaleReturnItem.count({ where: { returnId: record.id }, transaction }),
+    ticket ? ReturnTicketMessage.count({ where: { ticketId: ticket.id }, transaction }) : 0,
+    ticket ? ReturnTicketParticipant.count({ where: { ticketId: ticket.id }, transaction }) : 0,
+    ticket ? ReturnExecution.count({ where: { ticketId: ticket.id }, transaction }) : 0,
+    StockMovement.findAll({ where: { reference: { [Op.in]: references } }, attributes: ['id', 'reference', 'type', 'quantity'], transaction }),
+    Expense.findAll({
+      where: { [Op.or]: [
+        { description: { [Op.like]: `%${record.returnNumber}%` } },
+        ...(ticketNumber ? [{ description: { [Op.like]: `%${ticketNumber}%` } }] : []),
+      ] },
+      attributes: ['id', 'description', 'amount', 'category'],
+      transaction,
+    }),
+    record.sourceComplaintId
+      ? Complaint.findByPk(record.sourceComplaintId, { attributes: ['id', 'complaintNumber', 'status', 'linkedReturnId'], transaction })
+      : null,
+  ]);
+
+  const blockers: string[] = [];
+  if (linkedMovements.length) blockers.push('Ada pergerakan stok terkait. Koreksi stok harus ditangani sebagai transaksi tersendiri sebelum retur dihapus.');
+  if (linkedExpenses.length || Number(record.refundPaidAmount || 0) > 0) blockers.push('Ada pengeluaran/refund yang sudah tercatat. Riwayat kas tidak boleh dihapus bersama data retur.');
+
+  return {
+    record,
+    ticket,
+    linkedComplaint,
+    impact: {
+      returnNumber: record.returnNumber,
+      saleNumber: record.sale?.saleNumber || null,
+      status: record.status,
+      items: itemCount,
+      ticket: ticket ? 1 : 0,
+      messages: messageCount,
+      participants: participantCount,
+      executions: executionCount,
+      stockMovements: linkedMovements.map((movement: any) => ({
+        reference: movement.reference,
+        type: movement.type,
+        quantity: Number(movement.quantity || 0),
+      })),
+      expenses: linkedExpenses.map((expense: any) => ({
+        description: expense.description,
+        category: expense.category,
+        amount: Number(expense.amount || 0),
+      })),
+      sourceComplaint: linkedComplaint?.complaintNumber || null,
+      returnCreditAmount: Number(record.returnCreditAmount || 0),
+      receivableCreditAmount: Number(record.receivableCreditAmount || 0),
+      refundDueAmount: Number(record.refundDueAmount || 0),
+      refundPaidAmount: Number(record.refundPaidAmount || 0),
+      blockers,
+      canDelete: blockers.length === 0,
+    },
+  };
 }
 
 export const returnController = {
@@ -667,6 +746,124 @@ export const returnController = {
 
       return successResponse(res, record, 'Return detail retrieved successfully', 200);
     } catch (error) {
+      return next(error);
+    }
+  },
+
+  async getPermanentDeleteImpact(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (req.user?.roleName.toUpperCase() !== 'DEV') throw new AppError('Aksi ini hanya tersedia untuk DEV', 403);
+      const { impact } = await getPermanentDeleteImpact(req.params.id);
+      return successResponse(res, impact, 'Dampak penghapusan retur berhasil dimuat', 200);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async permanentlyDelete(req: Request, res: Response, next: NextFunction) {
+    const transaction = await sequelize.transaction();
+    try {
+      if (!req.user || req.user.roleName.toUpperCase() !== 'DEV') {
+        throw new AppError('Aksi ini hanya tersedia untuk DEV', 403);
+      }
+      const reason = String(req.body.reason || '').trim();
+      if (reason.length < 10) throw new AppError('Alasan penghapusan wajib minimal 10 karakter', 400);
+
+      const { record, ticket, linkedComplaint, impact } = await getPermanentDeleteImpact(req.params.id, transaction);
+      if (String(req.body.confirmReturnNumber || '').trim() !== record.returnNumber) {
+        throw new AppError('Nomor retur konfirmasi tidak cocok', 400);
+      }
+      if (!impact.canDelete) {
+        throw new AppError(impact.blockers.join(' '), 409);
+      }
+      const sale = await Sale.findByPk(record.saleId, { transaction, lock: transaction.LOCK.UPDATE });
+
+      const before = {
+        returnNumber: record.returnNumber,
+        saleId: record.saleId,
+        saleNumber: impact.saleNumber,
+        status: record.status,
+        sourceComplaintId: record.sourceComplaintId,
+        itemCount: impact.items,
+        ticketNumber: ticket?.ticketNumber || null,
+        ticketChildren: {
+          messages: impact.messages,
+          participants: impact.participants,
+          executions: impact.executions,
+        },
+        returnCreditAmount: impact.returnCreditAmount,
+        receivableCreditAmount: impact.receivableCreditAmount,
+        refundDueAmount: impact.refundDueAmount,
+        refundPaidAmount: impact.refundPaidAmount,
+      };
+
+      if (ticket) {
+        await ReturnExecution.destroy({ where: { ticketId: ticket.id }, transaction });
+        await ReturnTicketMessage.destroy({ where: { ticketId: ticket.id }, transaction });
+        await ReturnTicketParticipant.destroy({ where: { ticketId: ticket.id }, transaction });
+        await ticket.destroy({ transaction });
+      }
+      await SaleReturnItem.destroy({ where: { returnId: record.id }, transaction });
+
+      if (linkedComplaint?.linkedReturnId === record.id) {
+        const complaint = await Complaint.findByPk(linkedComplaint.id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (complaint?.linkedReturnId === record.id) {
+          await complaint.update({
+            linkedReturnId: null,
+            status: ComplaintStatus.FOLLOW_UP_REQUIRED,
+            resolutionType: null,
+            resolutionStatus: ComplaintResolutionStatus.PENDING_DECISION,
+            resolutionNotes: `Retur ${record.returnNumber} dihapus oleh DEV; pilih tindak lanjut komplen kembali.`,
+            resolvedBy: null,
+            resolvedAt: null,
+          }, { transaction });
+        }
+      }
+
+      await record.destroy({ transaction });
+      if (sale) {
+        const remainingReceivableCredits = Number(await SaleReturn.sum('receivableCreditAmount', {
+          where: { saleId: sale.id, status: SaleReturnStatus.DAMAGED },
+          transaction,
+        }) || 0);
+        const settlement = await Settlement.findOne({ where: { saleId: sale.id }, transaction, lock: transaction.LOCK.UPDATE });
+        if (settlement) {
+          const adjustedGrossAmount = Math.max(Number(sale.totalAmount) - remainingReceivableCredits, 0);
+          await settlement.update({ grossAmount: adjustedGrossAmount.toFixed(2) }, { transaction });
+        }
+      }
+
+      await auditService.log({
+        userId: req.user.id,
+        action: AuditAction.DELETE,
+        entity: 'SaleReturn',
+        entityId: record.id,
+        before,
+        after: {
+          deleted: true,
+          reason,
+          deletedChildren: {
+            items: impact.items,
+            tickets: impact.ticket,
+            messages: impact.messages,
+            participants: impact.participants,
+            executions: impact.executions,
+          },
+          preservedLedgerRecords: true,
+          sourceSalePreserved: true,
+        },
+        ip: req.ip || req.socket.remoteAddress || '',
+        userAgent: req.headers['user-agent'] || '',
+      }, transaction);
+
+      await transaction.commit();
+      socketService.broadcastDataRefresh('returns');
+      socketService.broadcastDataRefresh('return-tickets');
+      socketService.broadcastDataRefresh('complaints');
+      socketService.broadcastDataRefresh('finance');
+      return successResponse(res, { id: record.id, returnNumber: record.returnNumber }, 'Data retur dan seluruh data proses turunannya berhasil dihapus', 200);
+    } catch (error) {
+      if (!(transaction as any).finished) await transaction.rollback();
       return next(error);
     }
   },

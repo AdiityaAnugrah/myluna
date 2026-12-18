@@ -2,6 +2,34 @@ import apiClient from './client';
 import { ApiResponse, ReturnListData, Sale, SaleReturn } from '@/types';
 
 export const returnsApi = {
+  getPermanentDeleteImpact: async (id: string) => {
+    const response = await apiClient.get<ApiResponse<{
+      returnNumber: string;
+      saleNumber: string | null;
+      status: string;
+      items: number;
+      ticket: number;
+      messages: number;
+      participants: number;
+      executions: number;
+      stockMovements: Array<{ reference: string | null; type: string; quantity: number }>;
+      expenses: Array<{ description: string; category: string; amount: number }>;
+      sourceComplaint: string | null;
+      returnCreditAmount: number;
+      receivableCreditAmount: number;
+      refundDueAmount: number;
+      refundPaidAmount: number;
+      blockers: string[];
+      canDelete: boolean;
+    }>>(`/returns/${id}/permanent-delete-impact`);
+    return response.data;
+  },
+
+  permanentlyDelete: async (id: string, data: { confirmReturnNumber: string; reason: string }) => {
+    const response = await apiClient.delete<ApiResponse<{ id: string; returnNumber: string }>>(`/returns/${id}/permanent`, { data });
+    return response.data;
+  },
+
   getSummary: async () => {
     const response = await apiClient.get<ApiResponse<{
       activeCount: number;
