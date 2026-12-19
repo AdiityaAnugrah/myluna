@@ -62,7 +62,7 @@ router.get('/', auth, saleController.getAll);
  *       200:
  *         description: Sale statistics retrieved successfully
  */
-router.get('/stats', auth, saleController.getStats);
+router.get('/stats', auth, checkRole(['SUPER_ADMIN', 'ADMIN', 'USER', 'TCP', 'DEV']), saleController.getStats);
 
 router.get('/component/next-invoice', auth, saleController.getNextComponentInvoice);
 

@@ -143,6 +143,11 @@ Controller berada di `backend/src/controllers/`; API wrapper di `frontend/lib/ap
   sedangkan pembelian/unit/nilai tercatat hanya menghitung pembelian selesai.
 - Ringkasan “pemasukan lain dikurangi expense” adalah metrik keuangan non-penjualan,
   bukan laba atau omzet.
+- Statistik dashboard mengikuti cakupan role: USER dan ADMIN_ORDER hanya melihat
+  penjualan yang dibuat akun mereka; role agregat melihat total sesuai aksesnya.
+  Omzet dashboard mengurangi kredit retur DAMAGED berdasarkan tanggal proses retur.
+- Statistik pelunasan membaca tabel fisik `sales` dan `settlements` dengan nama
+  huruf kecil agar sesuai pada MySQL Linux yang peka huruf besar/kecil.
 
 Tiket Retur memiliki model, controller, dan folder halaman, tetapi **tidak ada mount
 `/return-tickets` pada `routes/index.ts` saat tinjauan ini**, dan wrapper/hook yang

@@ -108,6 +108,7 @@ export default function DashboardPage() {
   const {
     data: purchasesData,
     isLoading: purchasesLoading,
+    error: purchasesError,
     refetch: refetchPurchases
   } = usePurchases({ limit: 5 }, { enabled: user?.role !== 'TCP' });
   
@@ -126,6 +127,8 @@ export default function DashboardPage() {
   
   const { 
     data: settlementStatsData,
+    isLoading: settlementStatsLoading,
+    error: settlementStatsError,
     refetch: refetchSettlement 
   } = useSettlementStats({}, { enabled: user?.role !== 'TCP' });
 
@@ -133,6 +136,9 @@ export default function DashboardPage() {
     data: operationalAnalyticsData,
     refetch: refetchOperationalAnalytics,
   } = useOperationalAnalytics(undefined, { enabled: !!user });
+
+  const revenueSummaryLoading = statsLoading || (!isTcpRole && settlementStatsLoading);
+  const revenueSummaryError = statsError || (!isTcpRole && settlementStatsError);
 
   useEffect(() => {
     if (!user) {
@@ -150,9 +156,7 @@ export default function DashboardPage() {
     ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
      .slice(0, 5);
     
-    const totalRevenue = sales.reduce((sum, s) => sum + parseFloat(s.totalAmount), 0);
-    
-    // Extracted from backend stats for all-time accuracy
+    // Use backend role-scoped totals rather than the dashboard's limited page.
     const omsetKeseluruhan = (salesStatsData as any)?.data?.omsetKeseluruhan || 0;
     
     // Revenue Trend from backend
@@ -164,7 +168,6 @@ export default function DashboardPage() {
     const growth = Number((salesStatsData as any)?.data?.monthlyGrowth || 0);
 
     return {
-      totalRevenue,
       omsetKeseluruhan,
       growth,
       chartData,
@@ -217,8 +220,10 @@ export default function DashboardPage() {
     const processedCount = stats.PROCESSED || 0;
     const cancelledCount = stats.CANCELLED || 0;
     const rejectedCount = (stats as any).REJECTED || 0;
+    const settledCount = stats.SETTLED || 0;
+    const completedCount = stats.COMPLETED || 0;
     // Use sum of displayed statuses as denominator so percentages add up to 100%
-    const displayedTotal = pendingCount + approvedCount + processedCount + cancelledCount + rejectedCount || 1;
+    const displayedTotal = pendingCount + approvedCount + processedCount + settledCount + completedCount + cancelledCount + rejectedCount || 1;
 
     const pct = (n: number) => Math.round((n / displayedTotal) * 100);
 
@@ -231,6 +236,8 @@ export default function DashboardPage() {
       PROCESSED:        { label: 'Diproses',  color: 'text-green-600',  bg: 'bg-green-100 text-green-800' },
       CANCELLED:        { label: 'Dibatalkan',color: 'text-red-600',    bg: 'bg-red-100 text-red-800'     },
       REJECTED:         { label: 'Ditolak',   color: 'text-red-700',    bg: 'bg-red-100 text-red-900'     },
+      SETTLED:          { label: 'Lunas',     color: 'text-emerald-700',bg: 'bg-emerald-100 text-emerald-900' },
+      COMPLETED:        { label: 'Selesai',   color: 'text-slate-700',  bg: 'bg-slate-100 text-slate-800' },
     };
 
     return (
@@ -251,6 +258,15 @@ export default function DashboardPage() {
             </Button>
           </div>
         </div>
+
+        {statsError && (
+          <Card role="alert" className="border-destructive/40">
+            <CardContent className="flex items-center justify-between gap-3 p-4">
+              <p className="text-sm text-destructive">Statistik penjualan PUSAT gagal dimuat.</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => refetchStats()}>Coba lagi</Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -401,7 +417,7 @@ export default function DashboardPage() {
                 <Layers className="h-5 w-5 text-primary" />
                 Pipeline Status Penjualan
               </CardTitle>
-              <CardDescription>Proporsi status dari {allSales.length} penjualan terakhir</CardDescription>
+              <CardDescription>Proporsi status dari {stats.totalSales || 0} penjualan dalam cakupan role ini.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {[
@@ -409,6 +425,8 @@ export default function DashboardPage() {
                 { key: 'PENDING',          count: stats.PENDING || 0,          barColor: 'bg-amber-400'  },
                 { key: 'APPROVED',         count: approvedCount,               barColor: 'bg-blue-500'   },
                 { key: 'PROCESSED',        count: processedCount,              barColor: 'bg-green-500'  },
+                { key: 'SETTLED',          count: settledCount,                barColor: 'bg-emerald-600' },
+                { key: 'COMPLETED',        count: completedCount,              barColor: 'bg-slate-500'  },
                 { key: 'CANCELLED',        count: cancelledCount,              barColor: 'bg-red-400'    },
                 { key: 'REJECTED',         count: rejectedCount,               barColor: 'bg-red-600'    },
               ].map(({ key, count, barColor }) => (
@@ -445,7 +463,7 @@ export default function DashboardPage() {
   const myComplaintsPending = myComplaintOps?.pendingReview || 0;
   const myComplaintsShipped = myComplaintOps?.replacementShipped || 0;
   const isLoading = productsLoading || lowStockLoading || salesLoading || purchasesLoading;
-  const hasError = productsError || lowStockError || salesError;
+  const hasError = productsError || lowStockError || salesError || purchasesError;
 
   // Show error state if critical data fails
   if (hasError && !isLoading) {
@@ -505,7 +523,7 @@ export default function DashboardPage() {
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 tour-dashboard-stats">
         {/* Revenue Card */}
-        {isLoading ? (
+        {isLoading || revenueSummaryLoading ? (
           <SkeletonCard />
         ) : (
           <Card className="border-none shadow-md bg-card/50 backdrop-blur-sm card-hover animate-in [animation-delay:100ms]">
@@ -513,12 +531,14 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between">
                 <div className="space-y-1">
                   <p className="text-sm font-medium text-muted-foreground">
-                    {user?.role !== 'TCP' ? 'Total Pendapatan Bersih' : 'Total Penjualan'}
+                    {isTcpRole ? 'Omset Penjualan Bersih' : 'Dana Bersih Diterima'}
                   </p>
                   <p className="text-2xl font-bold text-success">
-                    {user?.role !== 'TCP' && (settlementStatsData as any)?.data 
-                      ? formatCurrency(parseFloat((settlementStatsData as any).data.totalNet || '0'))
-                      : formatCurrency(stats.totalRevenue)
+                    {revenueSummaryError
+                      ? '—'
+                      : isTcpRole
+                        ? formatCurrency(Number(stats.omsetKeseluruhan || 0))
+                        : formatCurrency(Number((settlementStatsData as any)?.data?.totalNet || 0))
                     }
                   </p>
                 </div>
@@ -532,8 +552,14 @@ export default function DashboardPage() {
                 ) : (
                   <ArrowDownRight className="h-3 w-3 mr-1" />
                 )}
-                <span>{stats.growth >= 0 ? '+' : ''}{stats.growth.toFixed(1)}% dari bulan lalu</span>
+                <span>Pertumbuhan omset bersih bulanan: {stats.growth >= 0 ? '+' : ''}{stats.growth.toFixed(1)}%</span>
               </div>
+              {revenueSummaryError && (
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-destructive">
+                  <span>Ringkasan pendapatan gagal dimuat.</span>
+                  <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => { void refetchStats(); if (!isTcpRole) void refetchSettlement(); }}>Coba lagi</Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
@@ -629,14 +655,26 @@ export default function DashboardPage() {
       )}
 
       {/* Settlement Stats - Simplified */}
-      {user?.role !== 'TCP' && (settlementStatsData as any)?.data && (
+      {user?.role !== 'TCP' && settlementStatsLoading && <SkeletonCard />}
+      {user?.role !== 'TCP' && settlementStatsError && (
+        <Card role="alert" className="border-destructive/40">
+          <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">Statistik pelunasan belum termuat</p>
+              <p className="text-sm text-muted-foreground">Coba muat ulang agar data dana diterima dan tagihan tertunda diperbarui.</p>
+            </div>
+            <Button type="button" variant="outline" onClick={() => refetchSettlement()}>Coba lagi</Button>
+          </CardContent>
+        </Card>
+      )}
+      {user?.role !== 'TCP' && !settlementStatsError && (settlementStatsData as any)?.data && (
         <Card className="myluna-finance-summary">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Coins className="h-5 w-5 text-blue-600" />
               Statistik Pelunasan
             </CardTitle>
-            <CardDescription>3 angka utama yang perlu kamu tahu</CardDescription>
+            <CardDescription>{isUserRole ? 'Angka dibatasi ke penjualan milik akun Anda.' : 'Ringkasan seluruh transaksi sesuai akses role Anda.'}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

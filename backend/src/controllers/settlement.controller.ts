@@ -7,6 +7,7 @@ import { Op } from 'sequelize';
 import { auditService } from '../services/audit.service';
 import { assertUserDateIsToday, getLocalDateString } from '../utils/dateGuard';
 import { getSettlementConfirmationDateBasis } from '../services/systemSetting.service';
+import { isUserLikeRole } from '../utils/roles';
 
 export const settlementController = {
   async getAll(req: Request, res: Response, next: NextFunction): Promise<any> {
@@ -805,10 +806,13 @@ export const settlementController = {
   async getStats(req: Request, res: Response, next: NextFunction) {
     try {
       const { startDate, endDate } = req.query;
+      const userId = isUserLikeRole(req.user?.roleName) ? req.user?.id : null;
 
       // Build date condition for raw SQL
       let dateCondition = '';
+      const userCondition = userId ? ' AND s.createdBy = :userId' : '';
       const replacements: any = {};
+      if (userId) replacements.userId = userId;
       if (startDate && endDate) {
         dateCondition = ' AND s.saleDate BETWEEN :startDate AND :endDate';
         replacements.startDate = new Date(startDate as string);
@@ -821,10 +825,11 @@ export const settlementController = {
           COALESCE(SUM(s.totalAmount), 0) AS totalGross,
           COALESCE(SUM(st.net_amount), 0) AS totalNet,
           COUNT(*) AS settledCount
-        FROM Sales s
-        INNER JOIN Settlements st ON st.sale_id = s.id
+        FROM sales s
+        INNER JOIN settlements st ON st.sale_id = s.id
         WHERE s.status IN ('PROCESSED', 'SETTLED')
           AND COALESCE(s.isInitialBalance, 0) = 0
+          ${userCondition}
           ${dateCondition}
       `, { replacements, type: 'SELECT' });
 
@@ -833,11 +838,12 @@ export const settlementController = {
         SELECT
           COALESCE(SUM(s.totalAmount), 0) AS totalPendingAmount,
           COUNT(*) AS pendingCount
-        FROM Sales s
-        LEFT JOIN Settlements st ON st.sale_id = s.id
+        FROM sales s
+        LEFT JOIN settlements st ON st.sale_id = s.id
         WHERE s.status IN ('PROCESSED', 'SETTLED')
           AND COALESCE(s.isInitialBalance, 0) = 0
           AND st.id IS NULL
+          ${userCondition}
           ${dateCondition}
       `, { replacements, type: 'SELECT' });
 

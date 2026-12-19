@@ -1,6 +1,6 @@
 import { originalSaleVariant } from '../services/websiteProductIdentity.service';
 import { Request, Response, NextFunction } from 'express';
-import { Sale, SaleItem, Product, ProductVariant, User, StockMovement, MovementType, ChangeRequest, Settlement, ShippingService, Province, Regency, District, Village } from '../models';
+import { Sale, SaleItem, Product, ProductVariant, User, StockMovement, MovementType, ChangeRequest, Settlement, SaleReturnStatus, ShippingService, Province, Regency, District, Village } from '../models';
 import { auditService } from '../services/audit.service';
 import { socketService } from '../services/socket.service';
 import { successResponse } from '../utils/response';
@@ -12,6 +12,7 @@ import { formatRegionLabel } from '../utils/regionLabel';
 import { assertWebsitePrintConfirmation } from '../utils/websiteShipping';
 import { notifyWebsiteProcessed } from '../services/websiteFulfillment.service';
 import { isUserLikeRole } from '../utils/roles';
+import { getLocalDateString } from '../utils/dateGuard';
 
 const COMPONENT_SALE_TYPE = 'COMPONENT';
 const PRODUCT_SALE_TYPE = 'PRODUCT';
@@ -457,11 +458,20 @@ export const saleController = {
       const periodEnd = new Date(year, month, 0, 23, 59, 59, 999);
       const previousStart = new Date(year, month - 2, 1, 0, 0, 0, 0);
       const previousEnd = new Date(year, month - 1, 0, 23, 59, 59, 999);
+      const userId = isUserLikeRole(req.user?.roleName) ? req.user?.id : null;
+      const userSaleWhere = (alias: string) => userId ? `AND ${alias}.createdBy = :userId` : '';
+      const replacements = {
+        userId,
+        periodStartDate: getLocalDateString(periodStart),
+        periodEndDate: getLocalDateString(periodEnd),
+        previousStartDate: getLocalDateString(previousStart),
+        previousEndDate: getLocalDateString(previousEnd),
+      };
 
-      const [statusCounts, todayCount, omsetResult, recentSalesData, previousMonthResult] = await Promise.all([
+      const [statusCounts, todayCount, omsetResult, recentSalesData, previousMonthResult, allTimeReturnResult, periodReturnRows] = await Promise.all([
         Sale.findAll({
           attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-          where: { isInitialBalance: false },
+          where: { isInitialBalance: false, ...(userId ? { createdBy: userId } : {}) },
           group: ['status'],
           raw: true,
         }),
@@ -471,6 +481,7 @@ export const saleController = {
               [Op.gte]: new Date(new Date().setHours(0,0,0,0)), // Start of today
             },
             isInitialBalance: false,
+            ...(userId ? { createdBy: userId } : {}),
           },
         }),
         // Omset Keseluruhan (All non-cancelled non-rejected non-initial sales)
@@ -479,6 +490,7 @@ export const saleController = {
           where: {
             status: { [Op.notIn]: ['CANCELLED', 'REJECTED'] },
             isInitialBalance: false,
+            ...(userId ? { createdBy: userId } : {}),
           },
           raw: true,
         }),
@@ -488,6 +500,7 @@ export const saleController = {
           where: {
             status: { [Op.notIn]: ['CANCELLED', 'REJECTED'] },
             isInitialBalance: false,
+            ...(userId ? { createdBy: userId } : {}),
             saleDate: {
               [Op.gte]: periodStart,
               [Op.lte]: periodEnd,
@@ -500,16 +513,61 @@ export const saleController = {
           where: {
             status: { [Op.notIn]: ['CANCELLED', 'REJECTED'] },
             isInitialBalance: false,
+            ...(userId ? { createdBy: userId } : {}),
             saleDate: { [Op.gte]: previousStart, [Op.lte]: previousEnd },
           },
           raw: true,
         }),
+        sequelize.query(
+          `
+            SELECT COALESCE(SUM(sr.returnCreditAmount), 0) AS returnCreditAmount
+            FROM sale_returns sr
+            INNER JOIN sales s ON s.id = sr.saleId
+            WHERE sr.status = '${SaleReturnStatus.DAMAGED}'
+              AND sr.processedAt IS NOT NULL
+              AND COALESCE(s.isInitialBalance, 0) = 0
+              AND s.status NOT IN ('CANCELLED', 'REJECTED')
+              ${userSaleWhere('s')}
+          `,
+          { replacements, type: 'SELECT' }
+        ),
+        sequelize.query(
+          `
+            SELECT DATE(sr.processedAt) AS processedDate,
+              COALESCE(SUM(sr.returnCreditAmount), 0) AS returnCreditAmount
+            FROM sale_returns sr
+            INNER JOIN sales s ON s.id = sr.saleId
+            WHERE sr.status = '${SaleReturnStatus.DAMAGED}'
+              AND sr.processedAt IS NOT NULL
+              AND COALESCE(s.isInitialBalance, 0) = 0
+              AND s.status NOT IN ('CANCELLED', 'REJECTED')
+              AND DATE(sr.processedAt) BETWEEN :previousStartDate AND :periodEndDate
+              ${userSaleWhere('s')}
+            GROUP BY DATE(sr.processedAt)
+          `,
+          { replacements, type: 'SELECT' }
+        ),
       ]);
 
       // Calculate the sum for omset
-      const omsetKeseluruhan = omsetResult.length > 0 && (omsetResult as any)[0].total
+      const grossOmsetKeseluruhan = omsetResult.length > 0 && (omsetResult as any)[0].total
         ? parseFloat((omsetResult as any)[0].total)
         : 0;
+      const returnCredits = periodReturnRows as any[];
+      const allTimeReturnCreditAmount = Number((allTimeReturnResult as any[])?.[0]?.returnCreditAmount || 0);
+      const returnCreditsByDate = new Map<string, number>();
+      let previousMonthReturnCreditAmount = 0;
+      for (const row of returnCredits) {
+        const processedDate = row.processedDate instanceof Date
+          ? getLocalDateString(row.processedDate)
+          : String(row.processedDate || '').slice(0, 10);
+        const amount = Number(row.returnCreditAmount || 0);
+        if (processedDate >= replacements.previousStartDate && processedDate <= replacements.previousEndDate) {
+          previousMonthReturnCreditAmount += amount;
+        }
+        returnCreditsByDate.set(processedDate, amount);
+      }
+      const omsetKeseluruhan = grossOmsetKeseluruhan - allTimeReturnCreditAmount;
 
       const trendMap = new Map<string, number>();
       
@@ -530,12 +588,19 @@ export const saleController = {
         }
       });
 
+      for (const [date, returnCreditAmount] of returnCreditsByDate.entries()) {
+        if (trendMap.has(date)) {
+          trendMap.set(date, trendMap.get(date)! - returnCreditAmount);
+        }
+      }
+
       const revenueTrend = Array.from(trendMap.entries()).map(([date, revenue]) => ({
         date,
         revenue,
       }));
       const monthlyRevenue = revenueTrend.reduce((sum, item) => sum + item.revenue, 0);
-      const previousMonthRevenue = Number((previousMonthResult as any)?.[0]?.total || 0);
+      const previousMonthGrossRevenue = Number((previousMonthResult as any)?.[0]?.total || 0);
+      const previousMonthRevenue = previousMonthGrossRevenue - previousMonthReturnCreditAmount;
       const monthlyGrowth = previousMonthRevenue > 0
         ? ((monthlyRevenue - previousMonthRevenue) / previousMonthRevenue) * 100
         : 0;
