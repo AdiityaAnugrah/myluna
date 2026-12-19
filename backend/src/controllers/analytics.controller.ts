@@ -851,7 +851,9 @@ export const analyticsController = {
       const returnSaleWhere = (saleAlias: string) => `
         ${saleAlias}.isInitialBalance = 0
         AND ${saleAlias}.status NOT IN ('CANCELLED', 'REJECTED')
-        ${scopeWhere(saleAlias)}
+        ${scopeLevel && scopeRegionId
+          ? `AND ${saleAlias}.${regionConfig[scopeLevel].saleColumn} = :scopeRegionId`
+          : ''}
       `;
       const returnItemWhere = (saleAlias: string) => `
         sr.status = '${SaleReturnStatus.DAMAGED}'
