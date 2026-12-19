@@ -8,6 +8,7 @@ export interface SalesAnalyticsParams {
   scopeLevel?: 'province' | 'regency' | 'district' | 'village';
   scopeRegionId?: number;
   limit?: number;
+  productSearch?: string;
 }
 
 export const analyticsApi = {

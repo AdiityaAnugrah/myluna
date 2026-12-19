@@ -1,6 +1,6 @@
 'use client';
 
-import { type ComponentType, useMemo, useState } from 'react';
+import { type ComponentType, useDeferredValue, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -60,6 +60,8 @@ const regionLabels = {
 type RegionLevel = keyof typeof regionLabels;
 type AnalyticsRegion = SalesAnalytics['topRegions'][number];
 type AnalyticsCategory = 'products' | 'regions' | 'platforms' | null;
+type ProductListFilter = 'all' | 'unsold' | 'low-stock';
+type PeriodPreset = 'month' | 'last30' | 'year' | 'custom';
 type SummaryCardItem = {
   key: string;
   label: string;
@@ -158,7 +160,11 @@ export default function AnalyticsPage() {
     () => formatLocalDate(new Date(today.getFullYear(), today.getMonth(), 1))
   );
   const [endDate, setEndDate] = useState(() => formatLocalDate(today));
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('month');
   const [selectedCategory, setSelectedCategory] = useState<AnalyticsCategory>(null);
+  const [productSearch, setProductSearch] = useState('');
+  const [productListFilter, setProductListFilter] = useState<ProductListFilter>('all');
+  const deferredProductSearch = useDeferredValue(productSearch);
   const [regionPath, setRegionPath] = useState<RegionPathItem[]>([]);
   const [unmappedDialogOpen, setUnmappedDialogOpen] = useState(false);
   const roleName = String(user?.role || '').toUpperCase();
@@ -176,6 +182,9 @@ export default function AnalyticsPage() {
     ...(activeScope && {
       scopeLevel: activeScope.level,
       scopeRegionId: activeScope.id,
+    }),
+    ...(selectedCategory === 'products' && deferredProductSearch.trim() && {
+      productSearch: deferredProductSearch.trim(),
     }),
     limit: selectedCategory === 'regions' ? 50 : 50,
   };
@@ -205,6 +214,11 @@ export default function AnalyticsPage() {
   };
   const topProducts = Array.isArray(analytics?.topProducts) ? analytics.topProducts : [];
   const leastSoldProducts = Array.isArray(analytics?.leastSoldProducts) ? analytics.leastSoldProducts : [];
+  const filteredLeastSoldProducts = leastSoldProducts.filter((product) => {
+    if (productListFilter === 'unsold' && product.quantitySold !== 0) return false;
+    if (productListFilter === 'low-stock' && product.stockOnHand > product.minStock) return false;
+    return true;
+  });
   const topVariants = Array.isArray(analytics?.topVariants) ? analytics.topVariants : [];
   const topRegions = Array.isArray(analytics?.topRegions) ? analytics.topRegions : [];
   const topPlatforms = Array.isArray(analytics?.topPlatforms) ? analytics.topPlatforms : [];
@@ -239,6 +253,19 @@ export default function AnalyticsPage() {
 
   const navigateToRegion = (pathIndex: number) => {
     setRegionPath((path) => path.slice(0, pathIndex + 1));
+  };
+
+  const applyPeriodPreset = (preset: PeriodPreset) => {
+    setPeriodPreset(preset);
+    if (preset === 'custom') return;
+    const now = new Date();
+    const from = preset === 'month'
+      ? new Date(now.getFullYear(), now.getMonth(), 1)
+      : preset === 'year'
+        ? new Date(now.getFullYear(), 0, 1)
+        : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+    setStartDate(formatLocalDate(from));
+    setEndDate(formatLocalDate(now));
   };
 
   const selectedCategoryTitle =
@@ -376,54 +403,54 @@ export default function AnalyticsPage() {
         </p>
       </div>
 
-      <Card className="border-primary/15 bg-muted/20">
-        <CardContent className="space-y-4 p-4 sm:p-5">
-          <div className="flex flex-col gap-1">
+      <Card>
+        <CardContent className="space-y-3 p-4 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold">Periode analisa</h2>
-            <p className="text-sm text-muted-foreground">
-              Pilih rentang tanggal. Ringkasan aktivitas dan laporan penjualan mengikuti periode ini; angka stok menunjukkan kondisi saat ini.
-            </p>
+            <p className="text-xs text-muted-foreground">Penjualan mengikuti periode; stok adalah kondisi saat ini.</p>
           </div>
-          <div className="flex flex-wrap gap-2" aria-label="Pilihan periode cepat">
-            <Button type="button" size="sm" variant="outline" onClick={() => {
-              const now = new Date();
-              setStartDate(formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1)));
-              setEndDate(formatLocalDate(now));
-            }}>Bulan ini</Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => {
-              const now = new Date();
-              const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
-              setStartDate(formatLocalDate(from));
-              setEndDate(formatLocalDate(now));
-            }}>30 hari terakhir</Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => {
-              const now = new Date();
-              setStartDate(formatLocalDate(new Date(now.getFullYear(), 0, 1)));
-              setEndDate(formatLocalDate(now));
-            }}>Tahun ini</Button>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="analyticsPreset">Rentang cepat</Label>
+              <select
+                id="analyticsPreset"
+                value={periodPreset}
+                onChange={(event) => applyPeriodPreset(event.target.value as PeriodPreset)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="month">Bulan ini</option>
+                <option value="last30">30 hari terakhir</option>
+                <option value="year">Tahun ini</option>
+                <option value="custom">Rentang kustom</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="analyticsStartDate">Dari Tanggal</Label>
+              <Input
+                id="analyticsStartDate"
+                type="date"
+                value={startDate}
+                max={endDate}
+                onChange={(event) => {
+                  setStartDate(event.target.value);
+                  setPeriodPreset('custom');
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="analyticsEndDate">Sampai Tanggal</Label>
+              <Input
+                id="analyticsEndDate"
+                type="date"
+                value={endDate}
+                min={startDate}
+                onChange={(event) => {
+                  setEndDate(event.target.value);
+                  setPeriodPreset('custom');
+                }}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-4 md:max-w-2xl md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="analyticsStartDate">Dari Tanggal</Label>
-            <Input
-              id="analyticsStartDate"
-              type="date"
-              value={startDate}
-              max={endDate}
-              onChange={(event) => setStartDate(event.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="analyticsEndDate">Sampai Tanggal</Label>
-            <Input
-              id="analyticsEndDate"
-              type="date"
-              value={endDate}
-              min={startDate}
-              onChange={(event) => setEndDate(event.target.value)}
-            />
-          </div>
-        </div>
 
         {selectedCategory === 'regions' && (
           <div className="space-y-2">
@@ -903,9 +930,6 @@ export default function AnalyticsPage() {
                       <div className="min-w-0">
                         <p className="text-sm text-muted-foreground">{card.label}</p>
                         <p className="mt-1 text-2xl font-bold tabular-nums break-words">{card.value}</p>
-                        {card.description && (
-                          <p className="mt-1 text-xs text-muted-foreground">{card.description}</p>
-                        )}
                         {selectedCategory === 'regions' && card.key === 'unmapped-rate' && analyticsSummary.unmappedSales > 0 && (
                           <Button
                             type="button"
@@ -945,6 +969,8 @@ export default function AnalyticsPage() {
                   />
                 ) : (
                   <>
+                    <details className="mb-3 rounded-md border px-3">
+                      <summary className="cursor-pointer py-3 text-sm font-medium">Lihat grafik produk</summary>
                     <div className="h-[320px] w-full">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
@@ -991,6 +1017,7 @@ export default function AnalyticsPage() {
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
+                    </details>
                     <div className="mt-4 overflow-x-auto">
                       <table className="w-full min-w-[720px] table-fixed text-sm">
                         <thead>
@@ -1020,15 +1047,59 @@ export default function AnalyticsPage() {
                     <div className="mt-8 border-t pt-6">
                       <div className="mb-4">
                         <h3 className="text-lg font-semibold">Produk Paling Tidak Laku</h3>
-                        <p className="text-sm text-muted-foreground">
-                          Produk aktif yang masih memiliki stok, diurutkan dari unit terjual paling sedikit selama periode ini. Produk tanpa transaksi tetap ditampilkan.
-                        </p>
+                        <p className="text-sm text-muted-foreground">Produk aktif dengan stok, diurutkan dari unit terjual paling sedikit dalam periode terpilih.</p>
                       </div>
-                      {leastSoldProducts.length === 0 ? (
+                      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+                        <div className="min-w-0 flex-1">
+                          <Input
+                            id="least-sold-search"
+                            type="search"
+                            value={productSearch}
+                            onChange={(event) => setProductSearch(event.target.value)}
+                            placeholder="Cari nama produk atau SKU"
+                            aria-label="Cari produk berdasarkan nama atau SKU"
+                          />
+                        </div>
+                        <div className="sm:w-64">
+                          <select
+                            id="least-sold-filter"
+                            value={productListFilter}
+                            onChange={(event) => setProductListFilter(event.target.value as ProductListFilter)}
+                            aria-label="Filter status produk"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <option value="all">Semua produk</option>
+                            <option value="unsold">Belum terjual pada periode ini</option>
+                            <option value="low-stock">Stok menipis</option>
+                          </select>
+                        </div>
+                        {(productSearch || productListFilter !== 'all') && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="shrink-0"
+                            onClick={() => {
+                              setProductSearch('');
+                              setProductListFilter('all');
+                            }}
+                          >
+                            Reset
+                          </Button>
+                        )}
+                      </div>
+                      {analyticsQuery.isLoading || !analytics ? (
+                        <SkeletonChart />
+                      ) : leastSoldProducts.length === 0 ? (
                         <EmptyState
                           icon={PackageSearch}
-                          title="Tidak ada produk aktif dengan stok"
-                          description="Produk tanpa stok tidak dimasukkan ke daftar prioritas ini."
+                          title={productSearch ? 'Produk tidak ditemukan' : 'Tidak ada produk aktif dengan stok'}
+                          description={productSearch ? 'Coba kata kunci nama atau SKU lain.' : 'Produk tanpa stok tidak dimasukkan ke daftar prioritas ini.'}
+                        />
+                      ) : filteredLeastSoldProducts.length === 0 ? (
+                        <EmptyState
+                          icon={PackageSearch}
+                          title="Tidak ada hasil untuk filter ini"
+                          description="Ubah pilihan filter atau hapus filter untuk melihat kembali semua produk dalam daftar."
                         />
                       ) : (
                         <div className="overflow-x-auto rounded-lg border">
@@ -1044,7 +1115,7 @@ export default function AnalyticsPage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {leastSoldProducts.map((item) => (
+                              {filteredLeastSoldProducts.map((item) => (
                                 <tr key={item.productId} className="border-b last:border-0">
                                   <td className="px-3 py-2.5">
                                     <div className="font-medium">{item.productName}</div>
@@ -1074,9 +1145,6 @@ export default function AnalyticsPage() {
                     <div className="mt-8 border-t pt-6">
                       <div className="mb-4">
                         <h3 className="text-lg font-semibold">Varian Terlaris</h3>
-                        <p className="text-sm text-muted-foreground">
-                          Menampilkan varian yang paling laku agar analisa produk juga terlihat sampai level varian.
-                        </p>
                       </div>
 
                       {topVariants.length === 0 ? (
@@ -1087,6 +1155,8 @@ export default function AnalyticsPage() {
                         />
                       ) : (
                         <>
+                          <details className="mb-3 rounded-md border px-3">
+                            <summary className="cursor-pointer py-3 text-sm font-medium">Lihat grafik varian</summary>
                           <div className="h-[320px] w-full">
                             <ResponsiveContainer width="100%" height="100%">
                               <BarChart
@@ -1133,6 +1203,7 @@ export default function AnalyticsPage() {
                               </BarChart>
                             </ResponsiveContainer>
                           </div>
+                          </details>
                           <div className="mt-4 overflow-x-auto">
                             <table className="w-full min-w-[820px] table-fixed text-sm">
                               <thead>
@@ -1190,6 +1261,8 @@ export default function AnalyticsPage() {
                   />
                 ) : (
                   <>
+                    <details className="mb-3 rounded-md border px-3">
+                      <summary className="cursor-pointer py-3 text-sm font-medium">Lihat grafik wilayah</summary>
                     <div className="h-[320px] w-full">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
@@ -1238,6 +1311,7 @@ export default function AnalyticsPage() {
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
+                    </details>
                     <div className="mt-4 overflow-x-auto">
                       <table className="w-full min-w-[760px] table-fixed text-sm">
                         <thead>
@@ -1298,6 +1372,8 @@ export default function AnalyticsPage() {
                   />
                 ) : (
                   <>
+                    <details className="mb-3 rounded-md border px-3">
+                      <summary className="cursor-pointer py-3 text-sm font-medium">Lihat grafik platform</summary>
                     <div className="h-[320px] w-full">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
@@ -1341,6 +1417,7 @@ export default function AnalyticsPage() {
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
+                    </details>
                     <div className="mt-4 overflow-x-auto">
                       <table className="w-full min-w-[760px] table-fixed text-sm">
                         <thead>

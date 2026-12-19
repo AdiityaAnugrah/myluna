@@ -768,9 +768,16 @@ export const analyticsController = {
       const regionLevel = parseRegionLevel(req.query.regionLevel) || 'province';
       const { level: scopeLevel, regionId: scopeRegionId } = getScope(req);
       const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
+      const productSearch = String(req.query.productSearch || '').trim().slice(0, 100);
       const region = regionConfig[regionLevel];
 
-      const replacements = { startDate, endDate, limit, scopeRegionId };
+      const replacements = {
+        startDate,
+        endDate,
+        limit,
+        scopeRegionId,
+        productSearch: `%${productSearch}%`,
+      };
       const scopeWhere = (saleAlias: string) => (
         scopeLevel && scopeRegionId
           ? `AND ${saleAlias}.${regionConfig[scopeLevel].saleColumn} = :scopeRegionId`
@@ -884,6 +891,7 @@ export const analyticsController = {
             ) performance ON performance.productId = p.id
             WHERE p.isActive = 1
               AND p.stock > 0
+              AND (:productSearch = '%%' OR p.name LIKE :productSearch OR p.sku LIKE :productSearch)
             ORDER BY quantitySold ASC, revenue ASC, p.stock DESC, p.name ASC
             LIMIT :limit
           `,
