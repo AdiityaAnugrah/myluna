@@ -861,6 +861,16 @@ export const analyticsController = {
         AND DATE(sr.processedAt) BETWEEN :startDate AND :endDate
         AND ${returnSaleWhere(saleAlias)}
       `;
+      const returnedVariantExpression = `CASE
+        WHEN sri.variantName IS NOT NULL AND CHAR_LENGTH(TRIM(sri.variantName)) > 0
+          THEN sri.variantName COLLATE utf8mb4_bin
+        ELSE si.variantName COLLATE utf8mb4_bin
+      END`;
+      const componentNameExpression = `CASE
+        WHEN si.component_name IS NOT NULL AND CHAR_LENGTH(TRIM(si.component_name)) > 0
+          THEN si.component_name COLLATE utf8mb4_bin
+        ELSE _utf8mb4'Komponen tanpa nama' COLLATE utf8mb4_bin
+      END`;
       const productPerformanceSql = `
         SELECT
           performance.productId,
@@ -950,7 +960,7 @@ export const analyticsController = {
               ) AS totalProductsSold,
               (
                 SELECT COUNT(DISTINCT CASE
-                  WHEN COALESCE(si4.variantName, '') <> '' THEN CONCAT(si4.productId, '::', si4.variantName)
+                  WHEN CHAR_LENGTH(TRIM(si4.variantName)) > 0 THEN CONCAT(si4.productId, '::', si4.variantName)
                   ELSE NULL
                 END)
                 FROM sale_items si4
@@ -1059,14 +1069,14 @@ export const analyticsController = {
               WHERE ${activeSaleWhere('s')}
                 AND si.item_type = 'PRODUCT'
                 AND si.productId IS NOT NULL
-                AND COALESCE(si.variantName, '') <> ''
+                AND CHAR_LENGTH(TRIM(si.variantName)) > 0
               GROUP BY si.productId, si.variantName
 
               UNION ALL
 
               SELECT
                 sri.productId,
-                COALESCE(NULLIF(sri.variantName, ''), si.variantName) AS variantName,
+                ${returnedVariantExpression} AS variantName,
                 0 AS grossQuantitySold,
                 SUM(COALESCE(sri.qtyWrittenOff, sri.qtyRequested)) AS quantityReturned,
                 0 AS orderCount,
@@ -1077,8 +1087,8 @@ export const analyticsController = {
               INNER JOIN sale_items si ON si.id = sri.saleItemId
               INNER JOIN sales s ON s.id = sr.saleId
               WHERE ${returnItemWhere('s')}
-                AND COALESCE(NULLIF(sri.variantName, ''), si.variantName, '') <> ''
-              GROUP BY sri.productId, COALESCE(NULLIF(sri.variantName, ''), si.variantName)
+                AND CHAR_LENGTH(TRIM(${returnedVariantExpression})) > 0
+              GROUP BY sri.productId, ${returnedVariantExpression}
             ) v
             INNER JOIN products p ON p.id = v.productId
             GROUP BY p.id, p.name, p.sku, v.variantName
@@ -1139,7 +1149,7 @@ export const analyticsController = {
         sequelize.query(
           `
             SELECT
-              COALESCE(NULLIF(TRIM(si.component_name), ''), 'Komponen tanpa nama') AS componentName,
+              ${componentNameExpression} AS componentName,
               COALESCE(SUM(si.quantity), 0) AS quantitySold,
               COUNT(DISTINCT si.saleId) AS orderCount,
               COALESCE(SUM(si.subtotal), 0) AS revenue
@@ -1147,7 +1157,7 @@ export const analyticsController = {
             INNER JOIN sales s ON s.id = si.saleId
             WHERE ${activeSaleWhere('s')}
               AND si.item_type = 'COMPONENT'
-            GROUP BY COALESCE(NULLIF(TRIM(si.component_name), ''), 'Komponen tanpa nama')
+            GROUP BY ${componentNameExpression}
             ORDER BY quantitySold DESC, revenue DESC
             LIMIT :limit
           `,
