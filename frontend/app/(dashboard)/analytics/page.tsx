@@ -136,19 +136,19 @@ const analyticsCategoryOptions = [
   {
     key: 'products' as const,
     title: 'Produk Terlaris',
-    description: 'Lihat produk yang paling laku berdasarkan total unit terjual, ragam varian, dan nilai penjualannya.',
+    description: 'Peringkat menggunakan unit dan nilai bersih setelah retur diproses.',
     icon: Boxes,
   },
   {
     key: 'regions' as const,
     title: 'Provinsi Pembeli Terbanyak',
-    description: 'Lihat wilayah dengan pembelian terbanyak berdasarkan transaksi, unit terjual, dan nilai penjualan pada periode yang dipilih.',
+    description: 'Peringkat wilayah memakai transaksi, unit produk bersih, dan nilai bersih.',
     icon: MapPin,
   },
   {
     key: 'platforms' as const,
     title: 'Penjualan per Platform',
-    description: 'Bandingkan performa setiap platform berdasarkan transaksi, unit terjual, nilai penjualan, dan kontribusinya.',
+    description: 'Bandingkan transaksi, unit produk bersih, penjualan bersih, dan kontribusi platform.',
     icon: Store,
   },
 ];
@@ -201,8 +201,12 @@ export default function AnalyticsPage() {
   const operations = operationsQuery.data?.data;
   const analyticsSummary = {
     totalSales: analytics?.summary?.totalSales ?? 0,
+    grossRevenue: analytics?.summary?.grossRevenue ?? 0,
+    returnCreditAmount: analytics?.summary?.returnCreditAmount ?? 0,
     totalRevenue: analytics?.summary?.totalRevenue ?? 0,
     totalQuantitySold: analytics?.summary?.totalQuantitySold ?? 0,
+    totalQuantityReturned: analytics?.summary?.totalQuantityReturned ?? 0,
+    totalComponentQuantitySold: analytics?.summary?.totalComponentQuantitySold ?? 0,
     averageOrderValue: analytics?.summary?.averageOrderValue ?? 0,
     totalProductsSold: analytics?.summary?.totalProductsSold ?? 0,
     totalVariantsSold: analytics?.summary?.totalVariantsSold ?? 0,
@@ -213,6 +217,7 @@ export default function AnalyticsPage() {
     mappingCoverage: analytics?.summary?.mappingCoverage ?? 0,
   };
   const topProducts = Array.isArray(analytics?.topProducts) ? analytics.topProducts : [];
+  const topComponents = Array.isArray(analytics?.topComponents) ? analytics.topComponents : [];
   const leastSoldProducts = Array.isArray(analytics?.leastSoldProducts) ? analytics.leastSoldProducts : [];
   const filteredLeastSoldProducts = leastSoldProducts.filter((product) => {
     if (productListFilter === 'unsold' && product.quantitySold !== 0) return false;
@@ -288,9 +293,9 @@ export default function AnalyticsPage() {
       ? [
           {
             key: 'quantity',
-            label: 'Total Unit Terjual',
+            label: 'Unit Produk Bersih',
             value: analyticsSummary.totalQuantitySold.toLocaleString('id-ID'),
-            description: 'Akumulasi seluruh unit produk yang berhasil terjual.',
+            description: `Kotor ${formatNumber(analyticsSummary.totalQuantitySold + analyticsSummary.totalQuantityReturned)} − retur ${formatNumber(analyticsSummary.totalQuantityReturned)}.`,
             icon: Boxes,
             iconClassName: 'text-primary',
           },
@@ -312,9 +317,9 @@ export default function AnalyticsPage() {
           },
           {
             key: 'revenue',
-            label: 'Nilai Penjualan',
+            label: 'Penjualan Bersih',
             value: formatCurrency(analyticsSummary.totalRevenue),
-            description: 'Total omzet dari seluruh produk yang terjual.',
+            description: `Kotor ${formatCurrency(analyticsSummary.grossRevenue)} − kredit retur ${formatCurrency(analyticsSummary.returnCreditAmount)}.`,
             icon: Store,
             iconClassName: 'text-warning',
           },
@@ -331,9 +336,9 @@ export default function AnalyticsPage() {
             },
             {
               key: 'quantity',
-              label: 'Total Unit Terjual',
+              label: 'Unit Produk Bersih',
               value: analyticsSummary.totalQuantitySold.toLocaleString('id-ID'),
-              description: 'Akumulasi unit yang terjual pada seluruh wilayah yang tercakup.',
+              description: 'Unit produk setelah retur diproses dikurangi.',
               icon: BarChart3,
               iconClassName: 'text-success',
             },
@@ -349,9 +354,9 @@ export default function AnalyticsPage() {
             },
             {
               key: 'revenue',
-              label: 'Nilai Penjualan',
+              label: 'Penjualan Bersih',
               value: formatCurrency(analyticsSummary.totalRevenue),
-              description: `Cakupan ${regionLabels[regionLevel].toLowerCase()}: ${analyticsSummary.totalRegionsCovered.toLocaleString('id-ID')} wilayah.`,
+              description: `Kredit retur ${formatCurrency(analyticsSummary.returnCreditAmount)}; cakupan ${analyticsSummary.totalRegionsCovered.toLocaleString('id-ID')} wilayah.`,
               icon: Boxes,
               iconClassName: 'text-warning',
             },
@@ -367,9 +372,9 @@ export default function AnalyticsPage() {
             },
             {
               key: 'revenue',
-              label: 'Nilai Penjualan',
+              label: 'Penjualan Bersih',
               value: formatCurrency(analyticsSummary.totalRevenue),
-              description: 'Total omzet gabungan dari seluruh platform yang aktif.',
+              description: `Kotor ${formatCurrency(analyticsSummary.grossRevenue)} − kredit retur ${formatCurrency(analyticsSummary.returnCreditAmount)}.`,
               icon: BarChart3,
               iconClassName: 'text-success',
             },
@@ -407,7 +412,7 @@ export default function AnalyticsPage() {
         <CardContent className="space-y-3 p-4 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold">Periode analisa</h2>
-            <p className="text-xs text-muted-foreground">Penjualan mengikuti periode; stok adalah kondisi saat ini.</p>
+            <p className="text-xs text-muted-foreground">Tanggal mengikuti tanggal transaksi/pengajuan; status adalah kondisi saat ini. Stok juga snapshot saat ini.</p>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-2">
@@ -565,7 +570,9 @@ export default function AnalyticsPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <details className="rounded-lg border px-4">
+        <summary className="cursor-pointer py-3 text-sm font-medium">Metrik lainnya: stok, pembelian, keuangan</summary>
+      <div className="grid grid-cols-1 gap-4 pb-4 lg:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardContent className="flex items-start justify-between gap-4 p-5">
             <div>
@@ -614,12 +621,12 @@ export default function AnalyticsPage() {
         <Card>
           <CardContent className="flex items-start justify-between gap-4 p-5">
             <div>
-              <p className="text-sm text-muted-foreground">Keuangan</p>
+              <p className="text-sm text-muted-foreground">Pemasukan lain − expense</p>
               <p className="mt-1 text-2xl font-bold tabular-nums">
                 {operationsQuery.isLoading ? '...' : formatCurrency((operations?.finance?.otherIncome?.amount || 0) - (operations?.finance?.expenses?.amount || 0))}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Pemasukan lain: {formatCurrency(operations?.finance?.otherIncome?.amount || 0)} • Expense: {formatCurrency(operations?.finance?.expenses?.amount || 0)}
+                Keuangan non-penjualan; bukan laba atau omzet penjualan.
               </p>
             </div>
             <ReceiptText className="h-6 w-6 shrink-0 text-violet-600" />
@@ -656,6 +663,7 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
       </div>
+      </details>
 
       </section>
 
@@ -669,15 +677,42 @@ export default function AnalyticsPage() {
           {Array.from({ length: 6 }).map((_, index) => <SkeletonCard key={index} />)}
         </div>
       ) : operations ? (
-        <div className="space-y-4">
+        <details className="rounded-lg border px-4">
+          <summary className="cursor-pointer py-3 text-sm font-medium">Rincian status semua modul</summary>
+        <div className="space-y-4 pb-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight">Rincian Operasional Lengkap</h2>
-            <p className="text-sm text-muted-foreground">
-              Semua status utama ditampilkan agar data yang masuk dari sistem tidak tersembunyi di kartu ringkas.
-            </p>
+            <h2 className="text-lg font-semibold tracking-tight">Rincian operasional</h2>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+            <OperationalBreakdownCard
+              title="Penjualan"
+              description="Jumlah order per status saat ini."
+              icon={ShoppingCart}
+              rows={[
+                { label: 'Total order', value: formatNumber(operations.sales.total) },
+                { label: 'Menunggu diproses', value: formatNumber(operations.sales.awaitingProcessing) },
+                { label: 'Sudah diproses', value: formatNumber(operations.sales.processed) },
+                { label: 'Lunas', value: formatNumber(operations.sales.settled) },
+                { label: 'Selesai', value: formatNumber(operations.sales.completed) },
+                { label: 'Dibatalkan / ditolak', value: `${formatNumber(operations.sales.cancelled)} / ${formatNumber(operations.sales.rejected)}` },
+              ]}
+            />
+
+            <OperationalBreakdownCard
+              title="Tiket Retur"
+              description="Status tiket dan tenggat saat ini. Overdue dihitung dari tenggat yang lewat dan tiket belum selesai/ditolak."
+              icon={ClipboardList}
+              rows={[
+                { label: 'Total tiket', value: formatNumber(operations.tickets.total) },
+                { label: 'Aktif', value: formatNumber(operations.tickets.active) },
+                { label: 'Open / diskusi', value: `${formatNumber(operations.tickets.open)} / ${formatNumber(operations.tickets.inDiscussion)}` },
+                { label: 'Menunggu / berjalan di PUSAT', value: `${formatNumber(operations.tickets.waitingTcpExecution)} / ${formatNumber(operations.tickets.tcpExecuting)}` },
+                { label: 'Terlambat', value: formatNumber(operations.tickets.overdue) },
+                { label: 'Selesai / ditolak', value: `${formatNumber(operations.tickets.completed)} / ${formatNumber(operations.tickets.rejected)}` },
+              ]}
+            />
+
             <OperationalBreakdownCard
               title="Komplain"
               description="Status komplain dari review PUSAT sampai selesai."
@@ -782,7 +817,7 @@ export default function AnalyticsPage() {
 
             <OperationalBreakdownCard
               title="Pembelian"
-              description="Pengajuan stok / pembelian barang yang menambah stok pada periode terpilih."
+              description="Jumlah pengajuan pada periode terpilih; unit dan nilai hanya dari pembelian selesai."
               icon={ShoppingCart}
               rows={[
                 { label: 'Total form pembelian', value: formatNumber(operations.purchases.total) },
@@ -812,12 +847,13 @@ export default function AnalyticsPage() {
             />
 
             <OperationalBreakdownCard
-              title="Keuangan"
+              title="Keuangan non-penjualan"
               description="Expense, pemasukan lain, dan rekonsiliasi buku bank."
               icon={ReceiptText}
               rows={[
                 { label: 'Total expense', value: formatNumber(operations.finance.expenses.total) },
                 { label: 'Nilai expense', value: formatCurrency(operations.finance.expenses.amount) },
+                { label: 'Pemasukan lain dikurangi expense', value: formatCurrency(operations.finance.otherIncome.amount - operations.finance.expenses.amount), helper: 'Bukan laba/omzet penjualan.' },
                 { label: 'Total pemasukan lain', value: formatNumber(operations.finance.otherIncome.total) },
                 { label: 'Nilai pemasukan lain', value: formatCurrency(operations.finance.otherIncome.amount) },
                 { label: 'Buku bank total', value: formatNumber(operations.finance.bankBook.total) },
@@ -844,6 +880,7 @@ export default function AnalyticsPage() {
             />
           </div>
         </div>
+        </details>
       ) : null}
 
       {!isDetailView ? (
@@ -950,6 +987,10 @@ export default function AnalyticsPage() {
             )}
           </div>
 
+          <p className="text-xs text-muted-foreground">
+            Status penjualan saat ini untuk transaksi dalam periode: menunggu {formatNumber(analytics?.salesWorkflow.awaitingProcessing || 0)} · diproses {formatNumber(analytics?.salesWorkflow.processed || 0)} · lunas {formatNumber(analytics?.salesWorkflow.settled || 0)} · selesai {formatNumber(analytics?.salesWorkflow.completed || 0)} · batal/ditolak {formatNumber((analytics?.salesWorkflow.cancelled || 0) + (analytics?.salesWorkflow.rejected || 0))}. Nilai dan unit bersih memperhitungkan retur yang diproses pada periode ini, termasuk retur dari penjualan sebelumnya.
+          </p>
+
           {selectedCategory === 'products' && (
             <Card>
               <CardHeader className="pb-2">
@@ -987,11 +1028,11 @@ export default function AnalyticsPage() {
                             tick={{ fontSize: 10 }}
                             tickFormatter={(value) => shortenLabel(value, 10)}
                           />
-                          <YAxis type="number" domain={[0, maxProductQuantity]} allowDecimals={false} width={42} />
+                          <YAxis type="number" domain={['dataMin', maxProductQuantity]} allowDecimals={false} width={42} />
                           <Tooltip
                             formatter={(value, name) => [
                               name === 'quantitySold' ? `${value} unit` : value,
-                              'Unit Terjual',
+                              'Unit Bersih',
                             ]}
                             labelFormatter={(label) => `Produk: ${String(label)}`}
                             contentStyle={{
@@ -1019,13 +1060,13 @@ export default function AnalyticsPage() {
                     </div>
                     </details>
                     <div className="mt-4 overflow-x-auto">
-                      <table className="w-full min-w-[720px] table-fixed text-sm">
+                      <table className="w-full min-w-[820px] table-fixed text-sm">
                         <thead>
                           <tr className="border-b text-left text-muted-foreground">
                             <th className="w-[38%] py-2 font-medium">Produk</th>
-                            <th className="py-2 text-right font-medium">Unit Terjual</th>
+                            <th className="py-2 text-right font-medium">Unit Bersih</th>
                             <th className="py-2 text-right font-medium">Transaksi Terkait</th>
-                            <th className="py-2 text-right font-medium">Nilai Penjualan</th>
+                            <th className="py-2 text-right font-medium">Penjualan Bersih</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1035,14 +1076,52 @@ export default function AnalyticsPage() {
                                 <div className="break-words font-medium">{item.productName}</div>
                                 <div className="text-xs text-muted-foreground">{item.sku}</div>
                               </td>
-                              <td className="py-2.5 text-right tabular-nums">{item.quantitySold}</td>
+                              <td className="py-2.5 text-right tabular-nums">
+                                {formatNumber(item.quantitySold)}
+                                <div className="text-xs text-muted-foreground">Kotor {formatNumber(item.grossQuantitySold)} · retur {formatNumber(item.quantityReturned)}</div>
+                              </td>
                               <td className="py-2.5 text-right tabular-nums">{item.orderCount}</td>
-                              <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                              <td className="py-2.5 text-right tabular-nums">
+                                {formatCurrency(item.revenue)}
+                                <div className="text-xs text-muted-foreground">Retur {formatCurrency(item.returnCreditAmount)}</div>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
+
+                    <details className="mt-6 rounded-md border px-3">
+                      <summary className="cursor-pointer py-3 text-sm font-medium">
+                        Penjualan komponen <span className="text-muted-foreground">({formatNumber(analyticsSummary.totalComponentQuantitySold)} unit)</span>
+                      </summary>
+                      {topComponents.length === 0 ? (
+                        <p className="pb-3 text-sm text-muted-foreground">Tidak ada penjualan komponen pada periode ini.</p>
+                      ) : (
+                        <div className="overflow-x-auto pb-3">
+                          <table className="w-full min-w-[560px] text-sm">
+                            <thead>
+                              <tr className="border-b text-left text-muted-foreground">
+                                <th className="py-2 font-medium">Komponen</th>
+                                <th className="py-2 text-right font-medium">Unit</th>
+                                <th className="py-2 text-right font-medium">Transaksi</th>
+                                <th className="py-2 text-right font-medium">Nilai</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {topComponents.map((item) => (
+                                <tr key={item.componentName} className="border-b last:border-0">
+                                  <td className="py-2.5 font-medium">{item.componentName}</td>
+                                  <td className="py-2.5 text-right tabular-nums">{formatNumber(item.quantitySold)}</td>
+                                  <td className="py-2.5 text-right tabular-nums">{formatNumber(item.orderCount)}</td>
+                                  <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </details>
 
                     <div className="mt-8 border-t pt-6">
                       <div className="mb-4">
@@ -1107,10 +1186,10 @@ export default function AnalyticsPage() {
                             <thead className="bg-muted/40">
                               <tr className="border-b text-left text-muted-foreground">
                                 <th className="px-3 py-2.5 font-medium">Produk</th>
-                                <th className="px-3 py-2.5 text-right font-medium">Unit Terjual</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Unit Bersih</th>
                                 <th className="px-3 py-2.5 text-right font-medium">Stok Saat Ini</th>
                                 <th className="px-3 py-2.5 text-right font-medium">Transaksi</th>
-                                <th className="px-3 py-2.5 text-right font-medium">Penjualan</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Penjualan Bersih</th>
                                 <th className="px-3 py-2.5 text-right font-medium">Terakhir di Periode</th>
                               </tr>
                             </thead>
@@ -1123,6 +1202,7 @@ export default function AnalyticsPage() {
                                   </td>
                                   <td className="px-3 py-2.5 text-right tabular-nums">
                                     {formatNumber(item.quantitySold)}
+                                    <div className="text-xs text-muted-foreground">Kotor {formatNumber(item.grossQuantitySold)} · retur {formatNumber(item.quantityReturned)}</div>
                                     {item.quantitySold === 0 && <span className="ml-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700">Belum terjual</span>}
                                   </td>
                                   <td className="px-3 py-2.5 text-right tabular-nums">
@@ -1130,7 +1210,10 @@ export default function AnalyticsPage() {
                                     {item.stockOnHand <= item.minStock && <span className="ml-1 text-xs text-amber-600">(menipis)</span>}
                                   </td>
                                   <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(item.orderCount)}</td>
-                                  <td className="px-3 py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                                  <td className="px-3 py-2.5 text-right tabular-nums">
+                                    {formatCurrency(item.revenue)}
+                                    <div className="text-xs text-muted-foreground">Retur {formatCurrency(item.returnCreditAmount)}</div>
+                                  </td>
                                   <td className="px-3 py-2.5 text-right text-muted-foreground">
                                     {item.lastSoldAt ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(item.lastSoldAt)) : 'Tidak ada transaksi periode ini'}
                                   </td>
@@ -1142,9 +1225,11 @@ export default function AnalyticsPage() {
                       )}
                     </div>
 
-                    <div className="mt-8 border-t pt-6">
+                    <details className="mt-8 border-t pt-4">
+                      <summary className="cursor-pointer text-lg font-semibold">Lihat performa varian</summary>
+                      <div className="pt-4">
                       <div className="mb-4">
-                        <h3 className="text-lg font-semibold">Varian Terlaris</h3>
+                <h3 className="text-lg font-semibold">Performa Varian</h3>
                       </div>
 
                       {topVariants.length === 0 ? (
@@ -1178,7 +1263,7 @@ export default function AnalyticsPage() {
                                 />
                                 <YAxis type="number" domain={[0, maxVariantQuantity]} allowDecimals={false} width={42} />
                                 <Tooltip
-                                  formatter={(value) => [`${value} unit`, 'Unit Terjual']}
+                                  formatter={(value) => [`${value} unit`, 'Unit Bersih']}
                                   labelFormatter={(label) => `Varian: ${String(label)}`}
                                   contentStyle={{
                                     backgroundColor: 'var(--card)',
@@ -1210,9 +1295,9 @@ export default function AnalyticsPage() {
                                 <tr className="border-b text-left text-muted-foreground">
                                   <th className="w-[30%] py-2 font-medium">Produk</th>
                                   <th className="w-[24%] py-2 font-medium">Varian</th>
-                                  <th className="py-2 text-right font-medium">Unit Terjual</th>
+                                  <th className="py-2 text-right font-medium">Unit Bersih</th>
                                   <th className="py-2 text-right font-medium">Transaksi Terkait</th>
-                                  <th className="py-2 text-right font-medium">Nilai Penjualan</th>
+                                  <th className="py-2 text-right font-medium">Nilai Bersih</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1223,9 +1308,9 @@ export default function AnalyticsPage() {
                                       <div className="text-xs text-muted-foreground">{item.sku}</div>
                                     </td>
                                     <td className="py-2.5">{item.variantName}</td>
-                                    <td className="py-2.5 text-right tabular-nums">{item.quantitySold}</td>
+                                    <td className="py-2.5 text-right tabular-nums">{formatNumber(item.quantitySold)}<div className="text-xs text-muted-foreground">Kotor {formatNumber(item.grossQuantitySold)} · retur {formatNumber(item.quantityReturned)}</div></td>
                                     <td className="py-2.5 text-right tabular-nums">{item.orderCount}</td>
-                                    <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                                    <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}<div className="text-xs text-muted-foreground">Retur {formatCurrency(item.returnCreditAmount)}</div></td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1233,7 +1318,8 @@ export default function AnalyticsPage() {
                           </div>
                         </>
                       )}
-                    </div>
+                      </div>
+                    </details>
                   </>
                 )}
               </CardContent>
@@ -1281,7 +1367,7 @@ export default function AnalyticsPage() {
                           />
                           <YAxis type="number" domain={[0, maxRegionOrders]} allowDecimals={false} width={42} />
                           <Tooltip
-                            formatter={(value) => [`${value} transaksi`, 'Transaksi Pembelian']}
+                            formatter={(value) => [`${value} transaksi`, 'Transaksi Penjualan']}
                             labelFormatter={(label) => `${regionLabels[regionLevel]}: ${String(label)}`}
                             contentStyle={{
                               backgroundColor: 'var(--card)',
@@ -1291,7 +1377,7 @@ export default function AnalyticsPage() {
                           />
                           <Bar
                             dataKey="orderCount"
-                            name="Transaksi Pembelian"
+                            name="Transaksi Penjualan"
                             fill="var(--success)"
                             maxBarSize={48}
                             radius={[4, 4, 0, 0]}
@@ -1317,9 +1403,9 @@ export default function AnalyticsPage() {
                         <thead>
                           <tr className="border-b text-left text-muted-foreground">
                             <th className="w-[38%] py-2 font-medium">{regionLabels[regionLevel]}</th>
-                            <th className="py-2 text-right font-medium">Transaksi Pembelian</th>
-                            <th className="py-2 text-right font-medium">Unit Terjual</th>
-                            <th className="py-2 text-right font-medium">Nilai Penjualan</th>
+                            <th className="py-2 text-right font-medium">Transaksi Penjualan</th>
+                            <th className="py-2 text-right font-medium">Unit Produk Bersih</th>
+                            <th className="py-2 text-right font-medium">Penjualan Bersih</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1340,8 +1426,8 @@ export default function AnalyticsPage() {
                                 )}
                               </td>
                               <td className="py-2.5 text-right tabular-nums">{item.orderCount}</td>
-                              <td className="py-2.5 text-right tabular-nums">{item.quantityPurchased}</td>
-                              <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                              <td className="py-2.5 text-right tabular-nums">{formatNumber(item.quantityPurchased)}<div className="text-xs text-muted-foreground">Kotor {formatNumber(item.grossQuantity)} · retur {formatNumber(item.quantityReturned)}</div></td>
+                              <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}<div className="text-xs text-muted-foreground">Retur {formatCurrency(item.returnCreditAmount)}</div></td>
                             </tr>
                           ))}
                         </tbody>
@@ -1424,8 +1510,8 @@ export default function AnalyticsPage() {
                           <tr className="border-b text-left text-muted-foreground">
                             <th className="w-[28%] py-2 font-medium">Platform</th>
                             <th className="py-2 text-right font-medium">Transaksi Penjualan</th>
-                            <th className="py-2 text-right font-medium">Unit Terjual</th>
-                            <th className="py-2 text-right font-medium">Nilai Penjualan</th>
+                            <th className="py-2 text-right font-medium">Unit Produk Bersih</th>
+                            <th className="py-2 text-right font-medium">Penjualan Bersih</th>
                             <th className="py-2 text-right font-medium">Rata-rata per Transaksi</th>
                             <th className="py-2 text-right font-medium">Kontribusi</th>
                           </tr>
@@ -1435,8 +1521,8 @@ export default function AnalyticsPage() {
                             <tr key={item.platformName} className="border-b last:border-0">
                               <td className="break-words py-2.5 font-medium">{item.platformName}</td>
                               <td className="py-2.5 text-right tabular-nums">{item.orderCount}</td>
-                              <td className="py-2.5 text-right tabular-nums">{item.quantitySold}</td>
-                              <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                              <td className="py-2.5 text-right tabular-nums">{formatNumber(item.quantitySold)}<div className="text-xs text-muted-foreground">Retur {formatNumber(item.quantityReturned)}</div></td>
+                              <td className="py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}<div className="text-xs text-muted-foreground">Retur {formatCurrency(item.returnCreditAmount)}</div></td>
                               <td className="py-2.5 text-right tabular-nums">
                                 {formatCurrency(item.averageOrderValue)}
                               </td>

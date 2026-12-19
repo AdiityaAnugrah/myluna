@@ -126,6 +126,24 @@ Controller berada di `backend/src/controllers/`; API wrapper di `frontend/lib/ap
 | Fitur/pengaturan | `/features`, `/system-settings` | `feature.controller.ts`, `systemSetting.controller.ts` | `features.ts`, `systemSettings.ts` | `/dev`, `/settings` |
 | Integrasi website | `/integrations` | `webOrderIntegration.controller.ts`, `websiteCatalogue.controller.ts` | alur server ke server | tidak ada halaman wajib |
 
+### Interpretasi angka analitik
+
+- Penjualan bruto memakai `sales.totalAmount` berdasarkan tanggal penjualan; kredit
+  retur memakai retur berstatus `DAMAGED` yang diproses dalam periode pilihan.
+  Karena itu retur periode ini dapat berasal dari transaksi periode sebelumnya dan
+  nilai bersih periode dapat negatif.
+- Peringkat produk/varian menghitung kredit berdasarkan subtotal item dan unit
+  yang dihapuskan; retur tidak dikembalikan ke stok jual. Produk dan komponen
+  ditampilkan sebagai kelompok terpisah.
+- Grafik wilayah/platform memasangkan penjualan berdasarkan periode transaksi dan
+  retur berdasarkan tanggal proses retur; unit pada tabel wilayah/platform hanya
+  unit produk, tidak termasuk komponen.
+- Status penjualan adalah status terkini untuk transaksi bertanggal dalam periode;
+  batal/ditolak tidak masuk angka penjualan aktif. Stok merupakan snapshot saat ini,
+  sedangkan pembelian/unit/nilai tercatat hanya menghitung pembelian selesai.
+- Ringkasan “pemasukan lain dikurangi expense” adalah metrik keuangan non-penjualan,
+  bukan laba atau omzet.
+
 Tiket Retur memiliki model, controller, dan folder halaman, tetapi **tidak ada mount
 `/return-tickets` pada `routes/index.ts` saat tinjauan ini**, dan wrapper/hook yang
 disebut dokumen lama tidak ada di daftar file saat ini. Kehadiran file bukan bukti

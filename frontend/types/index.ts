@@ -375,8 +375,13 @@ export interface SalesAnalytics {
   } | null;
   summary: {
     totalSales: number;
+    grossRevenue: number;
+    returnCreditAmount: number;
     totalRevenue: number;
+    grossProductQuantitySold: number;
+    totalQuantityReturned: number;
     totalQuantitySold: number;
+    totalComponentQuantitySold: number;
     averageOrderValue: number;
     totalProductsSold: number;
     totalVariantsSold: number;
@@ -386,10 +391,28 @@ export interface SalesAnalytics {
     unmappedSales: number;
     mappingCoverage: number;
   };
+  salesWorkflow: {
+    awaitingProcessing: number;
+    processed: number;
+    settled: number;
+    completed: number;
+    cancelled: number;
+    rejected: number;
+  };
   topProducts: Array<{
     productId: string;
     productName: string;
     sku: string;
+    grossQuantitySold: number;
+    quantityReturned: number;
+    quantitySold: number;
+    orderCount: number;
+    grossRevenue: number;
+    returnCreditAmount: number;
+    revenue: number;
+  }>;
+  topComponents: Array<{
+    componentName: string;
     quantitySold: number;
     orderCount: number;
     revenue: number;
@@ -400,8 +423,12 @@ export interface SalesAnalytics {
     sku: string;
     stockOnHand: number;
     minStock: number;
+    grossQuantitySold: number;
+    quantityReturned: number;
     quantitySold: number;
     orderCount: number;
+    grossRevenue: number;
+    returnCreditAmount: number;
     revenue: number;
     lastSoldAt: string | null;
   }>;
@@ -410,22 +437,33 @@ export interface SalesAnalytics {
     productName: string;
     sku: string;
     variantName: string;
+    grossQuantitySold: number;
+    quantityReturned: number;
     quantitySold: number;
     orderCount: number;
+    grossRevenue: number;
+    returnCreditAmount: number;
     revenue: number;
   }>;
   topRegions: Array<{
     regionId: number;
     regionName: string;
     orderCount: number;
+    grossRevenue: number;
+    returnCreditAmount: number;
     revenue: number;
+    grossQuantity: number;
+    quantityReturned: number;
     quantityPurchased: number;
   }>;
   topPlatforms: Array<{
     platformName: string;
     orderCount: number;
+    grossRevenue: number;
+    returnCreditAmount: number;
     revenue: number;
     quantitySold: number;
+    quantityReturned: number;
     averageOrderValue: number;
     revenueShare: number;
   }>;
@@ -511,6 +549,15 @@ export interface OperationalAnalytics {
     tcpExecuting: number;
     overdue: number;
     completed: number;
+    rejected: number;
+  };
+  sales: {
+    total: number;
+    awaitingProcessing: number;
+    processed: number;
+    settled: number;
+    completed: number;
+    cancelled: number;
     rejected: number;
   };
   inventoryLoans: {

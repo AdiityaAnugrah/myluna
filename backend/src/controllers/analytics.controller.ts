@@ -20,6 +20,7 @@ import {
   PurchaseStatus,
   ReturnTicket,
   ReturnTicketStatus,
+  Sale,
   SaleReturn,
   SaleReturnStatus,
   Settlement,
@@ -123,6 +124,7 @@ export const analyticsController = {
       const stockMovementWhere: any = {};
       const displayRequestWhere: any = {};
       const displayReturnWhere: any = {};
+      const saleWhere: any = { isInitialBalance: false };
       const returnFinancialWhere: any = { status: SaleReturnStatus.DAMAGED, processedAt: { [Op.ne]: null } };
       const paidReturnWhere: any = { refundStatus: 'REFUNDED', refundPaidAt: { [Op.ne]: null } };
       const refundDueWhere: any = { status: SaleReturnStatus.DAMAGED, refundStatus: 'PENDING' };
@@ -135,6 +137,7 @@ export const analyticsController = {
         stockMovementWhere.createdAt = createdAt;
         displayRequestWhere.createdAt = createdAt;
         displayReturnWhere.letterDate = dateOnly;
+        saleWhere.saleDate = dateOnly;
         returnFinancialWhere.processedAt = createdAt;
         paidReturnWhere.refundPaidAt = createdAt;
         loanWhere.loanDate = {
@@ -170,6 +173,7 @@ export const analyticsController = {
         stockMovementWhere.createdBy = req.user.id;
         displayRequestWhere.requestedBy = req.user.id;
         displayReturnWhere.createdBy = req.user.id;
+        saleWhere.createdBy = req.user.id;
         returnFinancialWhere.requestedBy = req.user.id;
         paidReturnWhere.requestedBy = req.user.id;
         refundDueWhere.requestedBy = req.user.id;
@@ -179,6 +183,8 @@ export const analyticsController = {
         complaintRows,
         returnRows,
         ticketRows,
+        overdueTicketCount,
+        saleStatusRows,
         loanRows,
         loanUnitRows,
         purchaseRows,
@@ -223,6 +229,19 @@ export const analyticsController = {
           group: ['status'],
           raw: true,
         }),
+        ReturnTicket.count({
+          where: {
+            ...ticketWhere,
+            deadlineAt: { [Op.lt]: new Date() },
+            status: { [Op.notIn]: [ReturnTicketStatus.COMPLETED, ReturnTicketStatus.REJECTED] },
+          },
+        }),
+        Sale.findAll({
+          attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
+          where: saleWhere,
+          group: ['status'],
+          raw: true,
+        }),
         InventoryLoan.findAll({
           attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
           where: loanWhere,
@@ -254,7 +273,7 @@ export const analyticsController = {
           raw: true,
         }),
         Purchase.count({ where: purchaseWhere }),
-        Purchase.sum('totalAmount', { where: purchaseWhere }),
+        Purchase.sum('totalAmount', { where: { ...purchaseWhere, status: PurchaseStatus.COMPLETED } }),
         sequelize.query(
           `
             SELECT
@@ -264,6 +283,7 @@ export const analyticsController = {
             FROM purchase_items pi
             INNER JOIN purchases p ON p.id = pi.purchaseId
             WHERE 1 = 1
+              AND p.status = 'COMPLETED'
               ${startDate ? 'AND DATE(p.purchaseDate) >= :startDate' : ''}
               ${endDate ? 'AND DATE(p.purchaseDate) <= :endDate' : ''}
               ${isUserRole && req.user?.id ? 'AND p.createdBy = :userId' : ''}
@@ -540,6 +560,43 @@ export const analyticsController = {
             break;
         }
       }
+      tickets.overdue = Number(overdueTicketCount || 0);
+
+      const sales = {
+        total: 0,
+        awaitingProcessing: 0,
+        processed: 0,
+        settled: 0,
+        completed: 0,
+        cancelled: 0,
+        rejected: 0,
+      };
+      for (const row of saleStatusRows as any[]) {
+        const count = Number(row.count || 0);
+        sales.total += count;
+        switch (String(row.status || '')) {
+          case 'PENDING':
+          case 'WAITING_APPROVAL':
+          case 'APPROVED':
+            sales.awaitingProcessing += count;
+            break;
+          case 'PROCESSED':
+            sales.processed = count;
+            break;
+          case 'SETTLED':
+            sales.settled = count;
+            break;
+          case 'COMPLETED':
+            sales.completed = count;
+            break;
+          case 'CANCELLED':
+            sales.cancelled = count;
+            break;
+          case 'REJECTED':
+            sales.rejected = count;
+            break;
+        }
+      }
 
       const inventoryLoans = {
         total: 0,
@@ -739,6 +796,7 @@ export const analyticsController = {
           returns,
         display,
           tickets,
+          sales,
           inventoryLoans,
           stock,
           purchases,
@@ -790,7 +848,63 @@ export const analyticsController = {
         ${scopeWhere(saleAlias)}
       `;
 
-      const [summaryRows, productRows, leastSoldProductRows, variantRows, regionRows, rawPlatformRows, masterPlatformRows] = await Promise.all([
+      const returnSaleWhere = (saleAlias: string) => `
+        ${saleAlias}.isInitialBalance = 0
+        AND ${saleAlias}.status NOT IN ('CANCELLED', 'REJECTED')
+        ${scopeWhere(saleAlias)}
+      `;
+      const returnItemWhere = (saleAlias: string) => `
+        sr.status = '${SaleReturnStatus.DAMAGED}'
+        AND sr.processedAt IS NOT NULL
+        AND DATE(sr.processedAt) BETWEEN :startDate AND :endDate
+        AND ${returnSaleWhere(saleAlias)}
+      `;
+      const productPerformanceSql = `
+        SELECT
+          performance.productId,
+          SUM(performance.grossQuantitySold) AS grossQuantitySold,
+          SUM(performance.quantityReturned) AS quantityReturned,
+          SUM(performance.orderCount) AS orderCount,
+          SUM(performance.grossRevenue) AS grossRevenue,
+          SUM(performance.returnCreditAmount) AS returnCreditAmount,
+          MAX(performance.lastSoldAt) AS lastSoldAt
+        FROM (
+          SELECT
+            si.productId,
+            SUM(si.quantity) AS grossQuantitySold,
+            0 AS quantityReturned,
+            COUNT(DISTINCT si.saleId) AS orderCount,
+            SUM(si.subtotal) AS grossRevenue,
+            0 AS returnCreditAmount,
+            MAX(s.saleDate) AS lastSoldAt
+          FROM sale_items si
+          INNER JOIN sales s ON s.id = si.saleId
+          WHERE ${activeSaleWhere('s')}
+            AND si.item_type = 'PRODUCT'
+            AND si.productId IS NOT NULL
+          GROUP BY si.productId
+
+          UNION ALL
+
+          SELECT
+            sri.productId,
+            0 AS grossQuantitySold,
+            SUM(COALESCE(sri.qtyWrittenOff, sri.qtyRequested)) AS quantityReturned,
+            0 AS orderCount,
+            0 AS grossRevenue,
+            SUM((COALESCE(si.subtotal, 0) / NULLIF(si.quantity, 0)) * COALESCE(sri.qtyWrittenOff, sri.qtyRequested)) AS returnCreditAmount,
+            NULL AS lastSoldAt
+          FROM sale_return_items sri
+          INNER JOIN sale_returns sr ON sr.id = sri.returnId
+          INNER JOIN sale_items si ON si.id = sri.saleItemId
+          INNER JOIN sales s ON s.id = sr.saleId
+          WHERE ${returnItemWhere('s')}
+          GROUP BY sri.productId
+        ) AS performance
+        GROUP BY performance.productId
+      `;
+
+      const [summaryRows, productRows, leastSoldProductRows, variantRows, regionRows, rawPlatformRows, masterPlatformRows, componentRows, regionReturnRows, platformReturnRows, saleStatusRows] = await Promise.all([
         sequelize.query(
           `
             SELECT
@@ -803,18 +917,34 @@ export const analyticsController = {
                 SELECT COALESCE(SUM(s2.totalAmount), 0)
                 FROM sales s2
                 WHERE ${activeSaleWhere('s2')}
-              ) AS totalRevenue,
+              ) AS grossRevenue,
+              (
+                SELECT COALESCE(SUM(sr.returnCreditAmount), 0)
+                FROM sale_returns sr
+                INNER JOIN sales srSale ON srSale.id = sr.saleId
+                WHERE ${returnItemWhere('srSale')}
+              ) AS returnCreditAmount,
               (
                 SELECT COALESCE(SUM(si2.quantity), 0)
                 FROM sale_items si2
                 INNER JOIN sales s3 ON s3.id = si2.saleId
                 WHERE ${activeSaleWhere('s3')}
+                  AND si2.item_type = 'PRODUCT'
+              ) AS grossProductQuantitySold,
+              (
+                SELECT COALESCE(SUM(si2.quantity), 0)
+                FROM sale_items si2
+                INNER JOIN sales s3 ON s3.id = si2.saleId
+                WHERE ${activeSaleWhere('s3')}
+                  AND si2.item_type = 'COMPONENT'
               ) AS totalQuantitySold,
               (
                 SELECT COUNT(DISTINCT si3.productId)
                 FROM sale_items si3
                 INNER JOIN sales s4 ON s4.id = si3.saleId
                 WHERE ${activeSaleWhere('s4')}
+                  AND si3.item_type = 'PRODUCT'
+                  AND si3.productId IS NOT NULL
               ) AS totalProductsSold,
               (
                 SELECT COUNT(DISTINCT CASE
@@ -824,7 +954,16 @@ export const analyticsController = {
                 FROM sale_items si4
                 INNER JOIN sales s5 ON s5.id = si4.saleId
                 WHERE ${activeSaleWhere('s5')}
+                  AND si4.item_type = 'PRODUCT'
+                  AND si4.productId IS NOT NULL
               ) AS totalVariantsSold,
+              (
+                SELECT COALESCE(SUM(COALESCE(sri.qtyWrittenOff, sri.qtyRequested)), 0)
+                FROM sale_return_items sri
+                INNER JOIN sale_returns sr ON sr.id = sri.returnId
+                INNER JOIN sales srSale ON srSale.id = sr.saleId
+                WHERE ${returnItemWhere('srSale')}
+              ) AS totalQuantityReturned,
               (
                 SELECT COUNT(DISTINCT mapped2.id)
                 FROM sales s6
@@ -850,15 +989,16 @@ export const analyticsController = {
               p.id AS productId,
               p.name AS productName,
               p.sku,
-              SUM(si.quantity) AS quantitySold,
-              COUNT(DISTINCT si.saleId) AS orderCount,
-              COALESCE(SUM(si.subtotal), 0) AS revenue
-            FROM sale_items si
-            INNER JOIN sales s ON s.id = si.saleId
-            INNER JOIN products p ON p.id = si.productId
-            WHERE ${activeSaleWhere('s')}
-            GROUP BY p.id, p.name, p.sku
-            ORDER BY quantitySold DESC, revenue DESC
+              COALESCE(performance.grossQuantitySold, 0) AS grossQuantitySold,
+              COALESCE(performance.quantityReturned, 0) AS quantityReturned,
+              COALESCE(performance.grossQuantitySold, 0) - COALESCE(performance.quantityReturned, 0) AS quantitySold,
+              COALESCE(performance.orderCount, 0) AS orderCount,
+              COALESCE(performance.grossRevenue, 0) AS grossRevenue,
+              COALESCE(performance.returnCreditAmount, 0) AS returnCreditAmount,
+              COALESCE(performance.grossRevenue, 0) - COALESCE(performance.returnCreditAmount, 0) AS revenue
+            FROM products p
+            INNER JOIN (${productPerformanceSql}) performance ON performance.productId = p.id
+            ORDER BY quantitySold DESC, revenue DESC, p.name ASC
             LIMIT :limit
           `,
           { replacements, type: QueryTypes.SELECT }
@@ -871,24 +1011,16 @@ export const analyticsController = {
               p.sku,
               p.stock AS stockOnHand,
               p.minStock,
-              COALESCE(performance.quantitySold, 0) AS quantitySold,
+              COALESCE(performance.grossQuantitySold, 0) - COALESCE(performance.quantityReturned, 0) AS quantitySold,
+              COALESCE(performance.grossQuantitySold, 0) AS grossQuantitySold,
+              COALESCE(performance.quantityReturned, 0) AS quantityReturned,
               COALESCE(performance.orderCount, 0) AS orderCount,
-              COALESCE(performance.revenue, 0) AS revenue,
+              COALESCE(performance.grossRevenue, 0) AS grossRevenue,
+              COALESCE(performance.returnCreditAmount, 0) AS returnCreditAmount,
+              COALESCE(performance.grossRevenue, 0) - COALESCE(performance.returnCreditAmount, 0) AS revenue,
               performance.lastSoldAt
             FROM products p
-            LEFT JOIN (
-              SELECT
-                si.productId,
-                SUM(si.quantity) AS quantitySold,
-                COUNT(DISTINCT si.saleId) AS orderCount,
-                SUM(si.subtotal) AS revenue,
-                MAX(s.saleDate) AS lastSoldAt
-              FROM sale_items si
-              INNER JOIN sales s ON s.id = si.saleId
-              WHERE ${activeSaleWhere('s')}
-                AND si.productId IS NOT NULL
-              GROUP BY si.productId
-            ) performance ON performance.productId = p.id
+            LEFT JOIN (${productPerformanceSql}) performance ON performance.productId = p.id
             WHERE p.isActive = 1
               AND p.stock > 0
               AND (:productSearch = '%%' OR p.name LIKE :productSearch OR p.sku LIKE :productSearch)
@@ -903,16 +1035,51 @@ export const analyticsController = {
               p.id AS productId,
               p.name AS productName,
               p.sku,
-              si.variantName,
-              SUM(si.quantity) AS quantitySold,
-              COUNT(DISTINCT si.saleId) AS orderCount,
-              COALESCE(SUM(si.subtotal), 0) AS revenue
-            FROM sale_items si
-            INNER JOIN sales s ON s.id = si.saleId
-            INNER JOIN products p ON p.id = si.productId
-            WHERE ${activeSaleWhere('s')}
-              AND COALESCE(si.variantName, '') <> ''
-            GROUP BY p.id, p.name, p.sku, si.variantName
+              v.variantName,
+              SUM(v.grossQuantitySold) - SUM(v.quantityReturned) AS quantitySold,
+              SUM(v.grossQuantitySold) AS grossQuantitySold,
+              SUM(v.quantityReturned) AS quantityReturned,
+              SUM(v.orderCount) AS orderCount,
+              SUM(v.grossRevenue) AS grossRevenue,
+              SUM(v.returnCreditAmount) AS returnCreditAmount,
+              SUM(v.grossRevenue) - SUM(v.returnCreditAmount) AS revenue
+            FROM (
+              SELECT
+                si.productId,
+                si.variantName,
+                SUM(si.quantity) AS grossQuantitySold,
+                0 AS quantityReturned,
+                COUNT(DISTINCT si.saleId) AS orderCount,
+                SUM(si.subtotal) AS grossRevenue,
+                0 AS returnCreditAmount
+              FROM sale_items si
+              INNER JOIN sales s ON s.id = si.saleId
+              WHERE ${activeSaleWhere('s')}
+                AND si.item_type = 'PRODUCT'
+                AND si.productId IS NOT NULL
+                AND COALESCE(si.variantName, '') <> ''
+              GROUP BY si.productId, si.variantName
+
+              UNION ALL
+
+              SELECT
+                sri.productId,
+                COALESCE(NULLIF(sri.variantName, ''), si.variantName) AS variantName,
+                0 AS grossQuantitySold,
+                SUM(COALESCE(sri.qtyWrittenOff, sri.qtyRequested)) AS quantityReturned,
+                0 AS orderCount,
+                0 AS grossRevenue,
+                SUM((COALESCE(si.subtotal, 0) / NULLIF(si.quantity, 0)) * COALESCE(sri.qtyWrittenOff, sri.qtyRequested)) AS returnCreditAmount
+              FROM sale_return_items sri
+              INNER JOIN sale_returns sr ON sr.id = sri.returnId
+              INNER JOIN sale_items si ON si.id = sri.saleItemId
+              INNER JOIN sales s ON s.id = sr.saleId
+              WHERE ${returnItemWhere('s')}
+                AND COALESCE(NULLIF(sri.variantName, ''), si.variantName, '') <> ''
+              GROUP BY sri.productId, COALESCE(NULLIF(sri.variantName, ''), si.variantName)
+            ) v
+            INNER JOIN products p ON p.id = v.productId
+            GROUP BY p.id, p.name, p.sku, v.variantName
             ORDER BY quantitySold DESC, revenue DESC
             LIMIT :limit
           `,
@@ -924,7 +1091,7 @@ export const analyticsController = {
               r.id AS regionId,
               r.label AS regionName,
               COUNT(DISTINCT s.id) AS orderCount,
-              COALESCE(SUM(s.totalAmount), 0) AS revenue,
+              COALESCE(SUM(s.totalAmount), 0) AS grossRevenue,
               COALESCE(SUM(si.quantity), 0) AS quantityPurchased
             FROM sales s
             INNER JOIN ${region.table} ${region.alias}
@@ -933,11 +1100,12 @@ export const analyticsController = {
             LEFT JOIN (
               SELECT saleId, SUM(quantity) AS quantity
               FROM sale_items
+              WHERE item_type = 'PRODUCT'
               GROUP BY saleId
             ) si ON si.saleId = s.id
             WHERE ${activeSaleWhere('s')}
             GROUP BY r.id, r.label
-            ORDER BY orderCount DESC, revenue DESC
+            ORDER BY orderCount DESC, grossRevenue DESC
             LIMIT :limit
           `,
           { replacements, type: QueryTypes.SELECT }
@@ -947,17 +1115,18 @@ export const analyticsController = {
             SELECT
               s.platform AS platformName,
               COUNT(DISTINCT s.id) AS orderCount,
-              COALESCE(SUM(s.totalAmount), 0) AS revenue,
+              COALESCE(SUM(s.totalAmount), 0) AS grossRevenue,
               COALESCE(SUM(si.quantity), 0) AS quantitySold
             FROM sales s
             LEFT JOIN (
               SELECT saleId, SUM(quantity) AS quantity
               FROM sale_items
+              WHERE item_type = 'PRODUCT'
               GROUP BY saleId
             ) si ON si.saleId = s.id
             WHERE ${activeSaleWhere('s')}
             GROUP BY s.platform
-            ORDER BY orderCount DESC, revenue DESC
+            ORDER BY orderCount DESC, grossRevenue DESC
           `,
           { replacements, type: QueryTypes.SELECT }
         ),
@@ -965,11 +1134,98 @@ export const analyticsController = {
           `SELECT name FROM platforms WHERE isActive = 1 ORDER BY name ASC`,
           { type: QueryTypes.SELECT }
         ),
+        sequelize.query(
+          `
+            SELECT
+              COALESCE(NULLIF(TRIM(si.component_name), ''), 'Komponen tanpa nama') AS componentName,
+              COALESCE(SUM(si.quantity), 0) AS quantitySold,
+              COUNT(DISTINCT si.saleId) AS orderCount,
+              COALESCE(SUM(si.subtotal), 0) AS revenue
+            FROM sale_items si
+            INNER JOIN sales s ON s.id = si.saleId
+            WHERE ${activeSaleWhere('s')}
+              AND si.item_type = 'COMPONENT'
+            GROUP BY COALESCE(NULLIF(TRIM(si.component_name), ''), 'Komponen tanpa nama')
+            ORDER BY quantitySold DESC, revenue DESC
+            LIMIT :limit
+          `,
+          { replacements, type: QueryTypes.SELECT }
+        ),
+        sequelize.query(
+          `
+            SELECT
+              s.${region.saleColumn} AS regionId,
+              r.label AS regionName,
+              SUM(returnRecords.returnCreditAmount) AS returnCreditAmount,
+              SUM(returnRecords.quantityReturned) AS quantityReturned
+            FROM (
+              SELECT
+                sr.id,
+                sr.saleId,
+                sr.returnCreditAmount,
+                COALESCE(SUM(COALESCE(sri.qtyWrittenOff, sri.qtyRequested)), 0) AS quantityReturned
+              FROM sale_returns sr
+              LEFT JOIN sale_return_items sri ON sri.returnId = sr.id
+              WHERE sr.status = '${SaleReturnStatus.DAMAGED}'
+                AND sr.processedAt IS NOT NULL
+                AND DATE(sr.processedAt) BETWEEN :startDate AND :endDate
+              GROUP BY sr.id, sr.saleId, sr.returnCreditAmount
+            ) returnRecords
+            INNER JOIN sales s ON s.id = returnRecords.saleId
+            INNER JOIN ${region.table} r ON r.id = s.${region.saleColumn} AND r.isActive = 1
+            WHERE ${returnSaleWhere('s')}
+            GROUP BY s.${region.saleColumn}, r.label
+          `,
+          { replacements, type: QueryTypes.SELECT }
+        ),
+        sequelize.query(
+          `
+            SELECT
+              s.platform AS platformName,
+              SUM(returnRecords.returnCreditAmount) AS returnCreditAmount,
+              SUM(returnRecords.quantityReturned) AS quantityReturned
+            FROM (
+              SELECT
+                sr.id,
+                sr.saleId,
+                sr.returnCreditAmount,
+                COALESCE(SUM(COALESCE(sri.qtyWrittenOff, sri.qtyRequested)), 0) AS quantityReturned
+              FROM sale_returns sr
+              LEFT JOIN sale_return_items sri ON sri.returnId = sr.id
+              WHERE sr.status = '${SaleReturnStatus.DAMAGED}'
+                AND sr.processedAt IS NOT NULL
+                AND DATE(sr.processedAt) BETWEEN :startDate AND :endDate
+              GROUP BY sr.id, sr.saleId, sr.returnCreditAmount
+            ) returnRecords
+            INNER JOIN sales s ON s.id = returnRecords.saleId
+            WHERE ${returnSaleWhere('s')}
+            GROUP BY s.platform
+          `,
+          { replacements, type: QueryTypes.SELECT }
+        ),
+        sequelize.query(
+          `
+            SELECT status, COUNT(*) AS count
+            FROM sales
+            WHERE isInitialBalance = 0
+              AND DATE(saleDate) BETWEEN :startDate AND :endDate
+              ${scopeWhere('sales')}
+            GROUP BY status
+          `,
+          { replacements, type: QueryTypes.SELECT }
+        ),
       ]);
 
       const rawSummary = (summaryRows[0] || {}) as any;
       const totalSales = Number(rawSummary.totalSales || 0);
-      const totalRevenue = Number(rawSummary.totalRevenue || 0);
+      const grossRevenue = Number(rawSummary.grossRevenue || 0);
+      const returnCreditAmount = Number(rawSummary.returnCreditAmount || 0);
+      // A return processed in this period can relate to an older sale, so the net
+      // period impact can legitimately be negative; do not clamp the financial delta.
+      const totalRevenue = grossRevenue - returnCreditAmount;
+      const totalQuantityReturned = Number(rawSummary.totalQuantityReturned || 0);
+      const totalQuantitySold = Number(rawSummary.grossProductQuantitySold || 0) - totalQuantityReturned;
+      const totalComponentQuantitySold = Number(rawSummary.totalQuantitySold || 0);
       const mappedSales = Number(rawSummary.mappedSales || 0);
       const resolvePlatformName = createPlatformNameResolver(
         masterPlatformRows.map((row: any) => String(row.name))
@@ -977,8 +1233,11 @@ export const analyticsController = {
       const platformsByName = new Map<string, {
         platformName: string;
         orderCount: number;
+        grossRevenue: number;
+        returnCreditAmount: number;
         revenue: number;
         quantitySold: number;
+        quantityReturned: number;
       }>();
 
       for (const row of rawPlatformRows as any[]) {
@@ -986,13 +1245,109 @@ export const analyticsController = {
         const current = platformsByName.get(platformName) || {
           platformName,
           orderCount: 0,
+          grossRevenue: 0,
+          returnCreditAmount: 0,
           revenue: 0,
           quantitySold: 0,
+          quantityReturned: 0,
         };
         current.orderCount += Number(row.orderCount || 0);
-        current.revenue += Number(row.revenue || 0);
+        current.grossRevenue += Number(row.grossRevenue || 0);
         current.quantitySold += Number(row.quantitySold || 0);
         platformsByName.set(platformName, current);
+      }
+
+      for (const row of platformReturnRows as any[]) {
+        const platformName = resolvePlatformName(row.platformName);
+        const current = platformsByName.get(platformName) || {
+          platformName,
+          orderCount: 0,
+          grossRevenue: 0,
+          returnCreditAmount: 0,
+          revenue: 0,
+          quantitySold: 0,
+          quantityReturned: 0,
+        };
+        current.returnCreditAmount += Number(row.returnCreditAmount || 0);
+        current.quantityReturned += Number(row.quantityReturned || 0);
+        platformsByName.set(platformName, current);
+      }
+
+      for (const platform of platformsByName.values()) {
+        platform.revenue = platform.grossRevenue - platform.returnCreditAmount;
+        platform.quantitySold -= platform.quantityReturned;
+      }
+
+      const regionsById = new Map<number, {
+        regionId: number;
+        regionName: string;
+        orderCount: number;
+        grossRevenue: number;
+        returnCreditAmount: number;
+        revenue: number;
+        grossQuantity: number;
+        quantityReturned: number;
+        quantityPurchased: number;
+      }>();
+      for (const row of regionRows as any[]) {
+        const regionId = Number(row.regionId);
+        regionsById.set(regionId, {
+          regionId,
+          regionName: formatRegionLabel(row.regionName),
+          orderCount: Number(row.orderCount || 0),
+          grossRevenue: Number(row.grossRevenue || 0),
+          returnCreditAmount: 0,
+          revenue: Number(row.grossRevenue || 0),
+          grossQuantity: Number(row.quantityPurchased || 0),
+          quantityReturned: 0,
+          quantityPurchased: Number(row.quantityPurchased || 0),
+        });
+      }
+      for (const row of regionReturnRows as any[]) {
+        const regionId = Number(row.regionId);
+        const current = regionsById.get(regionId) || {
+          regionId,
+          regionName: formatRegionLabel(row.regionName),
+          orderCount: 0,
+          grossRevenue: 0,
+          returnCreditAmount: 0,
+          revenue: 0,
+          grossQuantity: 0,
+          quantityReturned: 0,
+          quantityPurchased: 0,
+        };
+        current.returnCreditAmount += Number(row.returnCreditAmount || 0);
+        current.quantityReturned += Number(row.quantityReturned || 0);
+        current.revenue = current.grossRevenue - current.returnCreditAmount;
+        current.quantityPurchased = current.grossQuantity - current.quantityReturned;
+        regionsById.set(regionId, current);
+      }
+      const topRegions = Array.from(regionsById.values())
+        .sort((left, right) => right.orderCount - left.orderCount || right.revenue - left.revenue)
+        .slice(0, limit);
+
+      const salesWorkflow = {
+        awaitingProcessing: 0,
+        processed: 0,
+        settled: 0,
+        completed: 0,
+        cancelled: 0,
+        rejected: 0,
+      };
+      for (const row of saleStatusRows as any[]) {
+        const count = Number(row.count || 0);
+        switch (String(row.status || '')) {
+          case 'PENDING':
+          case 'WAITING_APPROVAL':
+          case 'APPROVED':
+            salesWorkflow.awaitingProcessing += count;
+            break;
+          case 'PROCESSED': salesWorkflow.processed = count; break;
+          case 'SETTLED': salesWorkflow.settled = count; break;
+          case 'COMPLETED': salesWorkflow.completed = count; break;
+          case 'CANCELLED': salesWorkflow.cancelled = count; break;
+          case 'REJECTED': salesWorkflow.rejected = count; break;
+        }
       }
 
       const topPlatforms = Array.from(platformsByName.values())
@@ -1018,8 +1373,13 @@ export const analyticsController = {
             : null,
           summary: {
             totalSales,
+            grossRevenue,
+            returnCreditAmount,
             totalRevenue,
-            totalQuantitySold: Number(rawSummary.totalQuantitySold || 0),
+            grossProductQuantitySold: Number(rawSummary.grossProductQuantitySold || 0),
+            totalQuantityReturned,
+            totalQuantitySold,
+            totalComponentQuantitySold,
             averageOrderValue: totalSales > 0 ? Math.round((totalRevenue / totalSales) * 100) / 100 : 0,
             totalProductsSold: Number(rawSummary.totalProductsSold || 0),
             totalVariantsSold: Number(rawSummary.totalVariantsSold || 0),
@@ -1029,8 +1389,20 @@ export const analyticsController = {
             unmappedSales: Math.max(totalSales - mappedSales, 0),
             mappingCoverage: totalSales > 0 ? Math.round((mappedSales / totalSales) * 10000) / 100 : 0,
           },
+          salesWorkflow,
           topProducts: productRows.map((row: any) => ({
             ...row,
+            grossQuantitySold: Number(row.grossQuantitySold || 0),
+            quantityReturned: Number(row.quantityReturned || 0),
+            quantitySold: Number(row.quantitySold || 0),
+            orderCount: Number(row.orderCount || 0),
+            grossRevenue: Number(row.grossRevenue || 0),
+            returnCreditAmount: Number(row.returnCreditAmount || 0),
+            revenue: Number(row.revenue || 0),
+          })),
+          topComponents: componentRows.map((row: any) => ({
+            ...row,
+            componentName: String(row.componentName || 'Komponen tanpa nama'),
             quantitySold: Number(row.quantitySold || 0),
             orderCount: Number(row.orderCount || 0),
             revenue: Number(row.revenue || 0),
@@ -1039,23 +1411,30 @@ export const analyticsController = {
             ...row,
             stockOnHand: Number(row.stockOnHand || 0),
             minStock: Number(row.minStock || 0),
+            grossQuantitySold: Number(row.grossQuantitySold || 0),
+            quantityReturned: Number(row.quantityReturned || 0),
             quantitySold: Number(row.quantitySold || 0),
             orderCount: Number(row.orderCount || 0),
+            grossRevenue: Number(row.grossRevenue || 0),
+            returnCreditAmount: Number(row.returnCreditAmount || 0),
             revenue: Number(row.revenue || 0),
             lastSoldAt: row.lastSoldAt || null,
           })),
           topVariants: variantRows.map((row: any) => ({
             ...row,
             variantName: String(row.variantName || '-'),
+            grossQuantitySold: Number(row.grossQuantitySold || 0),
+            quantityReturned: Number(row.quantityReturned || 0),
             quantitySold: Number(row.quantitySold || 0),
             orderCount: Number(row.orderCount || 0),
+            grossRevenue: Number(row.grossRevenue || 0),
+            returnCreditAmount: Number(row.returnCreditAmount || 0),
             revenue: Number(row.revenue || 0),
           })),
-          topRegions: regionRows.map((row: any) => ({
+          topRegions: topRegions.map((row) => ({
             ...row,
-            regionName: formatRegionLabel(row.regionName),
-            orderCount: Number(row.orderCount || 0),
-            revenue: Number(row.revenue || 0),
+            grossQuantity: Number(row.grossQuantity || 0),
+            quantityReturned: Number(row.quantityReturned || 0),
             quantityPurchased: Number(row.quantityPurchased || 0),
           })),
           topPlatforms,
