@@ -48,6 +48,7 @@ const formatCurrency = (value: number) =>
   }).format(value);
 
 const formatNumber = (value: number) => Number(value || 0).toLocaleString('id-ID');
+const formatLocalDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const regionLabels = {
   province: 'Provinsi',
@@ -154,9 +155,9 @@ export default function AnalyticsPage() {
   const { user } = useAuth();
   const today = useMemo(() => new Date(), []);
   const [startDate, setStartDate] = useState(
-    () => new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10)
+    () => formatLocalDate(new Date(today.getFullYear(), today.getMonth(), 1))
   );
-  const [endDate, setEndDate] = useState(() => today.toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => formatLocalDate(today));
   const [selectedCategory, setSelectedCategory] = useState<AnalyticsCategory>(null);
   const [regionPath, setRegionPath] = useState<RegionPathItem[]>([]);
   const [unmappedDialogOpen, setUnmappedDialogOpen] = useState(false);
@@ -203,6 +204,7 @@ export default function AnalyticsPage() {
     mappingCoverage: analytics?.summary?.mappingCoverage ?? 0,
   };
   const topProducts = Array.isArray(analytics?.topProducts) ? analytics.topProducts : [];
+  const leastSoldProducts = Array.isArray(analytics?.leastSoldProducts) ? analytics.leastSoldProducts : [];
   const topVariants = Array.isArray(analytics?.topVariants) ? analytics.topVariants : [];
   const topRegions = Array.isArray(analytics?.topRegions) ? analytics.topRegions : [];
   const topPlatforms = Array.isArray(analytics?.topPlatforms) ? analytics.topPlatforms : [];
@@ -374,8 +376,33 @@ export default function AnalyticsPage() {
         </p>
       </div>
 
-      <div className="space-y-4 border-y py-5">
-        <div className="grid grid-cols-1 gap-4 md:max-w-2xl md:grid-cols-2">
+      <Card className="border-primary/15 bg-muted/20">
+        <CardContent className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-semibold">Periode analisa</h2>
+            <p className="text-sm text-muted-foreground">
+              Pilih rentang tanggal. Ringkasan aktivitas dan laporan penjualan mengikuti periode ini; angka stok menunjukkan kondisi saat ini.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2" aria-label="Pilihan periode cepat">
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              const now = new Date();
+              setStartDate(formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+              setEndDate(formatLocalDate(now));
+            }}>Bulan ini</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              const now = new Date();
+              const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+              setStartDate(formatLocalDate(from));
+              setEndDate(formatLocalDate(now));
+            }}>30 hari terakhir</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              const now = new Date();
+              setStartDate(formatLocalDate(new Date(now.getFullYear(), 0, 1)));
+              setEndDate(formatLocalDate(now));
+            }}>Tahun ini</Button>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:max-w-2xl md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="analyticsStartDate">Dari Tanggal</Label>
             <Input
@@ -444,8 +471,14 @@ export default function AnalyticsPage() {
             </div>
           </div>
         )}
-      </div>
+        </CardContent>
+      </Card>
 
+      <section aria-labelledby="operational-summary-heading" className="space-y-3">
+      <div>
+        <h2 id="operational-summary-heading" className="text-xl font-semibold tracking-tight">Ringkasan operasional</h2>
+        <p className="text-sm text-muted-foreground">Angka utama lintas modul. Buka rincian di bawah untuk membaca status per proses.</p>
+      </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardContent className="flex items-start justify-between gap-4 p-5">
@@ -490,6 +523,17 @@ export default function AnalyticsPage() {
               </p>
             </div>
             <Handshake className="h-6 w-6 shrink-0 text-orange-600" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="flex items-start justify-between gap-4 p-5">
+            <div>
+              <p className="text-sm text-muted-foreground">Display Menunggu Review</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{operationsQuery.isLoading ? '...' : formatNumber(operations?.display?.requests?.pending || 0)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Permintaan: {operations?.display?.requests?.total || 0} • Pengembalian aktif: {operations?.display?.returns?.active || 0}</p>
+            </div>
+            <Store className="h-6 w-6 shrink-0 text-indigo-600" />
           </CardContent>
         </Card>
       </div>
@@ -586,6 +630,8 @@ export default function AnalyticsPage() {
         </Card>
       </div>
 
+      </section>
+
       {operationsQuery.isError ? (
         <ErrorState
           message="Gagal memuat ringkasan operasional."
@@ -640,6 +686,26 @@ export default function AnalyticsPage() {
                 { label: 'Kirim ulang', value: formatNumber(operations.returns.resent) },
                 { label: 'Selesai', value: formatNumber(operations.returns.completed) },
                 { label: 'Ditolak', value: formatNumber(operations.returns.rejected) },
+              ]}
+            />
+
+            <OperationalBreakdownCard
+              title="Sistem Display"
+              description="Permintaan stok Display dan status proses pengembalian unit Display."
+              icon={Store}
+              rows={[
+                { label: 'Total permintaan', value: formatNumber(operations.display.requests.total) },
+                { label: 'Menunggu review', value: formatNumber(operations.display.requests.pending) },
+                { label: 'Disetujui', value: formatNumber(operations.display.requests.approved) },
+                { label: 'Ditolak', value: formatNumber(operations.display.requests.rejected) },
+                { label: 'Total unit diminta', value: formatNumber(operations.display.requests.totalUnits) },
+                { label: 'Unit masuk', value: formatNumber(operations.display.requests.stockInUnits) },
+                { label: 'Unit keluar', value: formatNumber(operations.display.requests.stockOutUnits) },
+                { label: 'Unit penyesuaian', value: formatNumber(operations.display.requests.adjustmentUnits) },
+                { label: 'Total form pengembalian', value: formatNumber(operations.display.returns.total) },
+                { label: 'Draft / siap dikirim', value: `${operations.display.returns.draft} / ${operations.display.returns.readyToSend}` },
+                { label: 'Terkirim / diterima', value: `${operations.display.returns.sent} / ${operations.display.returns.received}` },
+                { label: 'Selesai / dibatalkan', value: `${operations.display.returns.completed} / ${operations.display.returns.cancelled}` },
               ]}
             />
 
@@ -731,6 +797,10 @@ export default function AnalyticsPage() {
                 { label: 'Buku bank cocok', value: formatNumber(operations.finance.bankBook.matched) },
                 { label: 'Buku bank batal', value: formatNumber(operations.finance.bankBook.cancelled) },
                 { label: 'Selisih buku bank', value: formatCurrency(operations.finance.bankBook.differenceAmount) },
+                { label: 'Nilai retur dikreditkan', value: formatCurrency(operations.finance.returnAccounting.creditAmount) },
+                { label: 'Kredit yang mengurangi piutang', value: formatCurrency(operations.finance.returnAccounting.receivableCreditAmount) },
+                { label: 'Refund retur menunggu bayar', value: formatCurrency(operations.finance.returnAccounting.refundDueOutstanding) },
+                { label: 'Refund dibayar periode ini', value: formatCurrency(operations.finance.returnAccounting.refundPaidInPeriod) },
               ]}
             />
 
@@ -751,12 +821,17 @@ export default function AnalyticsPage() {
 
       {!isDetailView ? (
         canViewSalesAnalytics ? (
+          <section aria-labelledby="sales-analysis-heading" className="space-y-4">
+            <div>
+              <h2 id="sales-analysis-heading" className="text-xl font-semibold tracking-tight">Analisa penjualan</h2>
+              <p className="text-sm text-muted-foreground">Pilih laporan untuk melihat rincian. Semua angka penjualan mengikuti periode di atas.</p>
+            </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {analyticsCategoryOptions.map((option) => (
               <button
                 key={option.key}
                 type="button"
-                className="text-left"
+                className="rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={() => openCategory(option.key)}
               >
                 <Card className="h-full border transition-colors hover:border-primary hover:bg-primary/5">
@@ -771,11 +846,13 @@ export default function AnalyticsPage() {
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-6 text-muted-foreground">{option.description}</p>
+                    <p className="mt-3 text-sm font-medium text-primary">Klik untuk membuka laporan <span aria-hidden="true">→</span></p>
                   </CardContent>
                 </Card>
               </button>
             ))}
           </div>
+          </section>
         ) : (
           <Card>
             <CardContent className="p-6">
@@ -797,7 +874,7 @@ export default function AnalyticsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="outline" onClick={closeDetailView}>
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Kembali ke Kategori
+              Kembali ke Laporan
             </Button>
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">{selectedCategoryTitle}</h2>
@@ -938,6 +1015,60 @@ export default function AnalyticsPage() {
                           ))}
                         </tbody>
                       </table>
+                    </div>
+
+                    <div className="mt-8 border-t pt-6">
+                      <div className="mb-4">
+                        <h3 className="text-lg font-semibold">Produk Paling Tidak Laku</h3>
+                        <p className="text-sm text-muted-foreground">
+                          Produk aktif yang masih memiliki stok, diurutkan dari unit terjual paling sedikit selama periode ini. Produk tanpa transaksi tetap ditampilkan.
+                        </p>
+                      </div>
+                      {leastSoldProducts.length === 0 ? (
+                        <EmptyState
+                          icon={PackageSearch}
+                          title="Tidak ada produk aktif dengan stok"
+                          description="Produk tanpa stok tidak dimasukkan ke daftar prioritas ini."
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-lg border">
+                          <table className="w-full min-w-[900px] text-sm">
+                            <thead className="bg-muted/40">
+                              <tr className="border-b text-left text-muted-foreground">
+                                <th className="px-3 py-2.5 font-medium">Produk</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Unit Terjual</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Stok Saat Ini</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Transaksi</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Penjualan</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Terakhir di Periode</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {leastSoldProducts.map((item) => (
+                                <tr key={item.productId} className="border-b last:border-0">
+                                  <td className="px-3 py-2.5">
+                                    <div className="font-medium">{item.productName}</div>
+                                    <div className="text-xs text-muted-foreground">{item.sku}</div>
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right tabular-nums">
+                                    {formatNumber(item.quantitySold)}
+                                    {item.quantitySold === 0 && <span className="ml-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700">Belum terjual</span>}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right tabular-nums">
+                                    {formatNumber(item.stockOnHand)}
+                                    {item.stockOnHand <= item.minStock && <span className="ml-1 text-xs text-amber-600">(menipis)</span>}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(item.orderCount)}</td>
+                                  <td className="px-3 py-2.5 text-right tabular-nums">{formatCurrency(item.revenue)}</td>
+                                  <td className="px-3 py-2.5 text-right text-muted-foreground">
+                                    {item.lastSoldAt ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(item.lastSoldAt)) : 'Tidak ada transaksi periode ini'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-8 border-t pt-6">

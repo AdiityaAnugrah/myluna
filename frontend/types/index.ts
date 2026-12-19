@@ -394,6 +394,17 @@ export interface SalesAnalytics {
     orderCount: number;
     revenue: number;
   }>;
+  leastSoldProducts: Array<{
+    productId: string;
+    productName: string;
+    sku: string;
+    stockOnHand: number;
+    minStock: number;
+    quantitySold: number;
+    orderCount: number;
+    revenue: number;
+    lastSoldAt: string | null;
+  }>;
   topVariants: Array<{
     productId: string;
     productName: string;
@@ -467,6 +478,28 @@ export interface OperationalAnalytics {
     resent: number;
     completed: number;
     rejected: number;
+  };
+  display: {
+    requests: {
+      total: number;
+      pending: number;
+      approved: number;
+      rejected: number;
+      totalUnits: number;
+      stockInUnits: number;
+      stockOutUnits: number;
+      adjustmentUnits: number;
+    };
+    returns: {
+      total: number;
+      active: number;
+      draft: number;
+      readyToSend: number;
+      sent: number;
+      received: number;
+      completed: number;
+      cancelled: number;
+    };
   };
   tickets: {
     total: number;
@@ -543,6 +576,12 @@ export interface OperationalAnalytics {
       matched: number;
       cancelled: number;
       differenceAmount: number;
+    };
+    returnAccounting: {
+      creditAmount: number;
+      receivableCreditAmount: number;
+      refundDueOutstanding: number;
+      refundPaidInPeriod: number;
     };
   };
   approvals: {

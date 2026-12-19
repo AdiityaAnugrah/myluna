@@ -6,6 +6,11 @@ import {
   ComplaintStatus,
   BankBookEntry,
   BankBookEntryStatus,
+  DisplayRequestStatus,
+  DisplayRequestType,
+  DisplayReturn,
+  DisplayReturnStatus,
+  DisplayStockRequest,
   ChangeRequest,
   InventoryLoan,
   InventoryLoanStatus,
@@ -116,6 +121,11 @@ export const analyticsController = {
       const bankBookWhere: any = {};
       const approvalWhere: any = {};
       const stockMovementWhere: any = {};
+      const displayRequestWhere: any = {};
+      const displayReturnWhere: any = {};
+      const returnFinancialWhere: any = { status: SaleReturnStatus.DAMAGED, processedAt: { [Op.ne]: null } };
+      const paidReturnWhere: any = { refundStatus: 'REFUNDED', refundPaidAt: { [Op.ne]: null } };
+      const refundDueWhere: any = { status: SaleReturnStatus.DAMAGED, refundStatus: 'PENDING' };
 
       if (createdAt) {
         complaintWhere.complaintDate = dateOnly;
@@ -123,6 +133,10 @@ export const analyticsController = {
         ticketWhere.createdAt = createdAt;
         approvalWhere.createdAt = createdAt;
         stockMovementWhere.createdAt = createdAt;
+        displayRequestWhere.createdAt = createdAt;
+        displayReturnWhere.letterDate = dateOnly;
+        returnFinancialWhere.processedAt = createdAt;
+        paidReturnWhere.refundPaidAt = createdAt;
         loanWhere.loanDate = {
           ...(startDate ? { [Op.gte]: startDate } : {}),
           ...(endDate ? { [Op.lte]: endDate } : {}),
@@ -154,6 +168,11 @@ export const analyticsController = {
         bankBookWhere.createdBy = req.user.id;
         approvalWhere.requestedBy = req.user.id;
         stockMovementWhere.createdBy = req.user.id;
+        displayRequestWhere.requestedBy = req.user.id;
+        displayReturnWhere.createdBy = req.user.id;
+        returnFinancialWhere.requestedBy = req.user.id;
+        paidReturnWhere.requestedBy = req.user.id;
+        refundDueWhere.requestedBy = req.user.id;
       }
 
       const [
@@ -179,6 +198,12 @@ export const analyticsController = {
         approvalRows,
         stockMovementRows,
         stockSummaryRows,
+        displayRequestRows,
+        displayReturnRows,
+        returnCreditAmount,
+        receivableCreditAmount,
+        refundDueOutstanding,
+        refundPaidInPeriod,
       ] = await Promise.all([
         Complaint.findAll({
           attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
@@ -306,6 +331,22 @@ export const analyticsController = {
           `,
           { type: QueryTypes.SELECT }
         ),
+        DisplayStockRequest.findAll({
+          attributes: ['status', 'type', [sequelize.fn('COUNT', sequelize.col('id')), 'count'], [sequelize.fn('SUM', sequelize.col('quantity')), 'quantity']],
+          where: displayRequestWhere,
+          group: ['status', 'type'],
+          raw: true,
+        }),
+        DisplayReturn.findAll({
+          attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
+          where: displayReturnWhere,
+          group: ['status'],
+          raw: true,
+        }),
+        SaleReturn.sum('returnCreditAmount', { where: returnFinancialWhere }),
+        SaleReturn.sum('receivableCreditAmount', { where: returnFinancialWhere }),
+        SaleReturn.sum('refundDueAmount', { where: refundDueWhere }),
+        SaleReturn.sum('refundPaidAmount', { where: paidReturnWhere }),
       ]);
 
       const complaints = {
@@ -413,6 +454,39 @@ export const analyticsController = {
           case SaleReturnStatus.REJECTED:
             returns.rejected = count;
             break;
+        }
+      }
+
+      const display = {
+        requests: { total: 0, pending: 0, approved: 0, rejected: 0, totalUnits: 0, stockInUnits: 0, stockOutUnits: 0, adjustmentUnits: 0 },
+        returns: { total: 0, active: 0, draft: 0, readyToSend: 0, sent: 0, received: 0, completed: 0, cancelled: 0 },
+      };
+      for (const row of displayRequestRows as any[]) {
+        const count = Number(row.count || 0);
+        const quantity = Number(row.quantity || 0);
+        display.requests.total += count;
+        display.requests.totalUnits += quantity;
+        switch (row.status as DisplayRequestStatus) {
+          case DisplayRequestStatus.PENDING: display.requests.pending += count; break;
+          case DisplayRequestStatus.APPROVED: display.requests.approved += count; break;
+          case DisplayRequestStatus.REJECTED: display.requests.rejected += count; break;
+        }
+        switch (row.type as DisplayRequestType) {
+          case DisplayRequestType.STOCK_IN: display.requests.stockInUnits += quantity; break;
+          case DisplayRequestType.STOCK_OUT: display.requests.stockOutUnits += quantity; break;
+          case DisplayRequestType.ADJUSTMENT: display.requests.adjustmentUnits += quantity; break;
+        }
+      }
+      for (const row of displayReturnRows as any[]) {
+        const count = Number(row.count || 0);
+        display.returns.total += count;
+        switch (row.status as DisplayReturnStatus) {
+          case DisplayReturnStatus.DRAFT: display.returns.draft = count; display.returns.active += count; break;
+          case DisplayReturnStatus.READY_TO_SEND: display.returns.readyToSend = count; display.returns.active += count; break;
+          case DisplayReturnStatus.SENT: display.returns.sent = count; display.returns.active += count; break;
+          case DisplayReturnStatus.RECEIVED: display.returns.received = count; display.returns.active += count; break;
+          case DisplayReturnStatus.COMPLETED: display.returns.completed = count; break;
+          case DisplayReturnStatus.CANCELLED: display.returns.cancelled = count; break;
         }
       }
 
@@ -663,12 +737,21 @@ export const analyticsController = {
           period: startDate || endDate ? { startDate: startDate || null, endDate: endDate || null } : null,
           complaints,
           returns,
+        display,
           tickets,
           inventoryLoans,
           stock,
           purchases,
           settlements,
-          finance,
+          finance: {
+            ...finance,
+            returnAccounting: {
+              creditAmount: Number(returnCreditAmount || 0),
+              receivableCreditAmount: Number(receivableCreditAmount || 0),
+              refundDueOutstanding: Number(refundDueOutstanding || 0),
+              refundPaidInPeriod: Number(refundPaidInPeriod || 0),
+            },
+          },
           approvals,
         },
         'Operational analytics retrieved successfully',
@@ -700,7 +783,7 @@ export const analyticsController = {
         ${scopeWhere(saleAlias)}
       `;
 
-      const [summaryRows, productRows, variantRows, regionRows, rawPlatformRows, masterPlatformRows] = await Promise.all([
+      const [summaryRows, productRows, leastSoldProductRows, variantRows, regionRows, rawPlatformRows, masterPlatformRows] = await Promise.all([
         sequelize.query(
           `
             SELECT
@@ -769,6 +852,39 @@ export const analyticsController = {
             WHERE ${activeSaleWhere('s')}
             GROUP BY p.id, p.name, p.sku
             ORDER BY quantitySold DESC, revenue DESC
+            LIMIT :limit
+          `,
+          { replacements, type: QueryTypes.SELECT }
+        ),
+        sequelize.query(
+          `
+            SELECT
+              p.id AS productId,
+              p.name AS productName,
+              p.sku,
+              p.stock AS stockOnHand,
+              p.minStock,
+              COALESCE(performance.quantitySold, 0) AS quantitySold,
+              COALESCE(performance.orderCount, 0) AS orderCount,
+              COALESCE(performance.revenue, 0) AS revenue,
+              performance.lastSoldAt
+            FROM products p
+            LEFT JOIN (
+              SELECT
+                si.productId,
+                SUM(si.quantity) AS quantitySold,
+                COUNT(DISTINCT si.saleId) AS orderCount,
+                SUM(si.subtotal) AS revenue,
+                MAX(s.saleDate) AS lastSoldAt
+              FROM sale_items si
+              INNER JOIN sales s ON s.id = si.saleId
+              WHERE ${activeSaleWhere('s')}
+                AND si.productId IS NOT NULL
+              GROUP BY si.productId
+            ) performance ON performance.productId = p.id
+            WHERE p.isActive = 1
+              AND p.stock > 0
+            ORDER BY quantitySold ASC, revenue ASC, p.stock DESC, p.name ASC
             LIMIT :limit
           `,
           { replacements, type: QueryTypes.SELECT }
@@ -910,6 +1026,15 @@ export const analyticsController = {
             quantitySold: Number(row.quantitySold || 0),
             orderCount: Number(row.orderCount || 0),
             revenue: Number(row.revenue || 0),
+          })),
+          leastSoldProducts: leastSoldProductRows.map((row: any) => ({
+            ...row,
+            stockOnHand: Number(row.stockOnHand || 0),
+            minStock: Number(row.minStock || 0),
+            quantitySold: Number(row.quantitySold || 0),
+            orderCount: Number(row.orderCount || 0),
+            revenue: Number(row.revenue || 0),
+            lastSoldAt: row.lastSoldAt || null,
           })),
           topVariants: variantRows.map((row: any) => ({
             ...row,
