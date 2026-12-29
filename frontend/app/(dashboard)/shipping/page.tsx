@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormFieldError, FormValidationSummary, errorInputClass } from '@/components/forms/FormValidationFeedback';
 import { cn } from '@/lib/utils';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
 
 
 export default function ShippingPage() {
@@ -126,6 +127,10 @@ export default function ShippingPage() {
           <h1 className="text-3xl font-bold mt-2 tracking-tight text-gradient">Jasa Pengiriman</h1>
           <p className="text-muted-foreground mt-1">Kelola daftar ekspedisi dan kurir pengiriman.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <ExportExcelButton data={(services?.data || []).map((service: any) => ({ name: service.name, requiresDocument: service.requiresDocument ? 'Ya' : 'Tidak', status: service.isActive ? 'Aktif' : 'Nonaktif' }))} title="Daftar Jasa Pengiriman" fileName="daftar-jasa-pengiriman" subtitle="Master jasa pengiriman dan persyaratan dokumen." isLoading={isLoading} columns={[
+          { header: 'Jasa Pengiriman', key: 'name', width: 34 }, { header: 'Perlu Dokumen', key: 'requiresDocument', width: 20 }, { header: 'Status', key: 'status', width: 16 },
+        ]} />
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger asChild>
             <Button onClick={() => handleOpen()}>
@@ -180,6 +185,7 @@ export default function ShippingPage() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Card className="animate-in [animation-delay:100ms] border-none shadow-none bg-transparent">

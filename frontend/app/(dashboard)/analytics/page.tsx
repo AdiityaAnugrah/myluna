@@ -39,6 +39,7 @@ import { useOperationalAnalytics, useSalesAnalytics } from '@/lib/hooks/useAnaly
 import { SalesAnalytics } from '@/types';
 import { UnmappedSalesDialog } from '@/components/analytics/UnmappedSalesDialog';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('id-ID', {
@@ -227,6 +228,20 @@ export default function AnalyticsPage() {
   const topVariants = Array.isArray(analytics?.topVariants) ? analytics.topVariants : [];
   const topRegions = Array.isArray(analytics?.topRegions) ? analytics.topRegions : [];
   const topPlatforms = Array.isArray(analytics?.topPlatforms) ? analytics.topPlatforms : [];
+  const analyticsExportRows = analytics ? [
+    ...[
+      ['Penjualan', analyticsSummary.totalSales, analyticsSummary.grossRevenue, analyticsSummary.returnCreditAmount, analyticsSummary.totalRevenue],
+      ['Unit produk bersih', analyticsSummary.totalQuantitySold, 0, 0, 0],
+      ['Unit komponen', analyticsSummary.totalComponentQuantitySold, 0, 0, 0],
+      ['Rata-rata nilai pesanan', 0, analyticsSummary.averageOrderValue, 0, analyticsSummary.averageOrderValue],
+    ].map(([item, quantity, gross, returns, net]) => ({ section: 'Ringkasan', item, sku: '-', quantity, orders: '', gross, returns, net, detail: '' })),
+    ...topProducts.map((item) => ({ section: 'Produk terlaris', item: item.productName, sku: item.sku, quantity: item.quantitySold, orders: item.orderCount, gross: item.grossRevenue, returns: item.returnCreditAmount, net: item.revenue, detail: `Retur unit: ${item.quantityReturned}` })),
+    ...filteredLeastSoldProducts.map((item) => ({ section: 'Produk kurang laku', item: item.productName, sku: item.sku, quantity: item.quantitySold, orders: item.orderCount, gross: item.grossRevenue, returns: item.returnCreditAmount, net: item.revenue, detail: `Stok: ${item.stockOnHand} • Minimum: ${item.minStock} • Terakhir terjual: ${item.lastSoldAt || 'Belum pernah'}` })),
+    ...topComponents.map((item) => ({ section: 'Komponen', item: item.componentName, sku: '-', quantity: item.quantitySold, orders: item.orderCount, gross: item.revenue, returns: 0, net: item.revenue, detail: '' })),
+    ...topVariants.map((item) => ({ section: 'Varian', item: `${item.productName} • ${item.variantName}`, sku: item.sku, quantity: item.quantitySold, orders: item.orderCount, gross: item.grossRevenue, returns: item.returnCreditAmount, net: item.revenue, detail: `Retur unit: ${item.quantityReturned}` })),
+    ...topRegions.map((item) => ({ section: `Wilayah ${regionLabels[regionLevel]}`, item: item.regionName, sku: '-', quantity: item.quantityPurchased, orders: item.orderCount, gross: item.grossRevenue, returns: item.returnCreditAmount, net: item.revenue, detail: `Unit retur: ${item.quantityReturned}` })),
+    ...topPlatforms.map((item) => ({ section: 'Platform', item: item.platformName, sku: '-', quantity: item.quantitySold, orders: item.orderCount, gross: item.grossRevenue, returns: item.returnCreditAmount, net: item.revenue, detail: `Kontribusi: ${item.revenueShare}%` })),
+  ] : [];
   const chartProducts = topProducts.slice(0, 6);
   const chartVariants = topVariants.slice(0, 6);
   const chartRegions = topRegions.slice(0, 6);
@@ -401,11 +416,17 @@ export default function AnalyticsPage() {
     <div className="space-y-6 pb-10">
       <Breadcrumbs items={[{ label: 'Analisa' }]} />
 
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Analisa & Operasional</h1>
-        <p className="mt-1 text-muted-foreground">
-          Pantau performa penjualan, komplain, retur, stok, pelunasan, dan pinjaman barang dalam satu periode.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Analisa & Operasional</h1>
+          <p className="mt-1 text-muted-foreground">Pantau performa penjualan, komplain, retur, stok, pelunasan, dan pinjaman barang dalam satu periode.</p>
+        </div>
+        {selectedCategory && <ExportExcelButton data={analyticsExportRows} title="Laporan Analisa Penjualan" fileName={`analisa-penjualan-${startDate}-${endDate}`} subtitle={`Periode: ${startDate} s.d. ${endDate} • Wilayah: ${regionLabels[regionLevel]}. Ringkasan, produk, komponen, varian, wilayah, dan platform.`} isLoading={analyticsQuery.isLoading} columns={[
+          { header: 'Kelompok', key: 'section', width: 24 }, { header: 'Nama/Indikator', key: 'item', width: 38 },
+          { header: 'SKU', key: 'sku', width: 22 }, { header: 'Unit', key: 'quantity', format: 'number', width: 16 },
+          { header: 'Pesanan', key: 'orders', format: 'number', width: 16 }, { header: 'Bruto', key: 'gross', format: 'currency', width: 20 },
+          { header: 'Kredit Retur', key: 'returns', format: 'currency', width: 20 }, { header: 'Bersih', key: 'net', format: 'currency', width: 20 }, { header: 'Detail', key: 'detail', width: 46 },
+        ]} />}
       </div>
 
       <Card>

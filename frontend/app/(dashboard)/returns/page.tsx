@@ -14,6 +14,8 @@ import { Badge } from '@/components/ui/badge';
 import { getSaleReturnStatusBadgeClass, getSaleReturnStatusLabel } from '@/lib/constants/workflowStatus';
 import { ArrowRight, Loader2, Plus, Search } from 'lucide-react';
 import { SaleReturnStatus } from '@/types';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { returnsApi } from '@/lib/api/returns';
 
 function statusLabel(status: SaleReturnStatus) {
   return getSaleReturnStatusLabel(status);
@@ -82,6 +84,20 @@ export default function ReturnsPage() {
   const returnRows = useMemo(() => returnsQuery.data?.data?.returns || [], [returnsQuery.data]);
   const pagination = returnsQuery.data?.data?.pagination;
   const totalPages = pagination?.totalPages || 1;
+  const loadAllReturns = async () => {
+    const params = { page: 1, limit: 500, status: statusFilter === 'all' ? undefined : statusFilter, search: search.trim() || undefined };
+    const first = await returnsApi.getAll(params);
+    const rows = [...(first.data.returns || [])];
+    for (let current = 2; current <= first.data.pagination.totalPages; current += 1) {
+      const next = await returnsApi.getAll({ ...params, page: current });
+      rows.push(...(next.data.returns || []));
+    }
+    return rows.map((item) => ({
+      number: item.returnNumber, saleNumber: item.sale?.saleNumber || '-', date: item.requestDate,
+      customer: item.sale?.customerName || '-', status: statusLabel(item.status), address: item.returnAddress || '-',
+      credit: Number(item.returnCreditAmount || 0), refund: Number(item.refundDueAmount || 0), reason: item.reason,
+    }));
+  };
 
   return (
     <div className="space-y-6">
@@ -97,6 +113,13 @@ export default function ReturnsPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <ExportExcelButton data={returnRows.map((item: any) => ({ number: item.returnNumber, saleNumber: item.sale?.saleNumber || '-', date: item.requestDate, customer: item.sale?.customerName || '-', status: statusLabel(item.status), address: item.returnAddress || '-', credit: Number(item.returnCreditAmount || 0), refund: Number(item.refundDueAmount || 0), reason: item.reason }))} loadAll={loadAllReturns} title="Laporan Retur Penjualan" fileName="laporan-retur-penjualan" subtitle={`Status: ${statusFilter === 'all' ? 'Semua status' : statusFilter} • Pencarian: ${search || 'Semua'}.`} isLoading={returnsQuery.isLoading} columns={[
+            { header: 'No. Retur', key: 'number', width: 22 }, { header: 'No. Penjualan', key: 'saleNumber', width: 22 },
+            { header: 'Tanggal Pengajuan', key: 'date', format: 'date', width: 22 }, { header: 'Pelanggan', key: 'customer', width: 28 },
+            { header: 'Status', key: 'status', width: 24 }, { header: 'Alamat Retur', key: 'address', width: 18 },
+            { header: 'Kredit Retur', key: 'credit', format: 'currency', width: 20 }, { header: 'Refund Terutang', key: 'refund', format: 'currency', width: 20 },
+            { header: 'Alasan', key: 'reason', width: 42 },
+          ]} />
           {canCreate && (
             <Link href="/returns/new">
               <Button>

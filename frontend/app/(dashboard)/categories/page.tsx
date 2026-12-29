@@ -15,6 +15,7 @@ import { Plus, Pencil, Trash2, CornerDownRight, Package } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
 
 
 export default function CategoriesPage() {
@@ -48,6 +49,11 @@ export default function CategoriesPage() {
   };
 
   const tableData = displayCategories(categories);
+  const exportRows = tableData.map((category: any) => ({
+    category: category.name,
+    parent: categories.find((parent: any) => parent.id === category.parentId)?.name || 'Kategori utama',
+    status: category.isActive ? 'Aktif' : 'Nonaktif',
+  }));
 
   const handleDelete = (id: string) => {
     setCategoryToDelete(id);
@@ -69,12 +75,19 @@ export default function CategoriesPage() {
           <h1 className="text-3xl font-bold tracking-tight text-gradient">Kategori</h1>
           <p className="text-muted-foreground mt-1">Kelola kategori dan sub-kategori produk</p>
         </div>
-        <Link href="/categories/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Tambah Kategori
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <ExportExcelButton data={exportRows} title="Daftar Kategori" fileName="daftar-kategori" subtitle="Master kategori dan sub-kategori produk." isLoading={isLoading} columns={[
+            { header: 'Kategori', key: 'category', width: 32 },
+            { header: 'Induk', key: 'parent', width: 32 },
+            { header: 'Status', key: 'status', width: 16 },
+          ]} />
+          <Link href="/categories/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Tambah Kategori
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="rounded-xl border bg-card shadow-sm overflow-hidden animate-in [animation-delay:100ms]">

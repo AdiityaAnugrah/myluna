@@ -23,6 +23,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Eye, FileText, Image, Search, ChevronRight } from 'lucide-react';
 import { PreviewableImage } from '@/components/ui/previewable-image';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { otherIncomeApi } from '@/lib/api/otherIncome';
 
 interface OtherIncome {
   id: string;
@@ -89,6 +91,18 @@ export function OtherIncomeListDialog({ open, onOpenChange }: Props) {
   });
 
   const totalAmount = filteredIncomes.reduce((sum: number, item: OtherIncome) => sum + Number(item.amount), 0);
+  const loadAllIncomes = async () => {
+    const first: any = await otherIncomeApi.getAll({ page: 1, limit: 500 });
+    const firstData = first.data?.data || first.data;
+    const rows: OtherIncome[] = [...(firstData?.otherIncomes || [])];
+    for (let current = 2; current <= (firstData?.pagination?.totalPages || 1); current += 1) {
+      const next: any = await otherIncomeApi.getAll({ page: current, limit: 500 });
+      rows.push(...((next.data?.data || next.data)?.otherIncomes || []));
+    }
+    const keyword = searchQuery.trim().toLowerCase();
+    return rows.filter((income) => !keyword || [income.buyerName, income.notes || '', income.bankName].join(' ').toLowerCase().includes(keyword))
+      .map((income) => ({ date: income.transactionDate, bank: income.bankName, buyer: income.buyerName, notes: income.notes || '-', amount: Number(income.amount || 0), createdBy: income.creator?.fullName || '-' }));
+  };
 
   return (
     <>
@@ -122,6 +136,11 @@ export function OtherIncomeListDialog({ open, onOpenChange }: Props) {
                   </span>
                 </div>
               </div>
+              <ExportExcelButton data={filteredIncomes.map((income: OtherIncome) => ({ date: income.transactionDate, bank: income.bankName, buyer: income.buyerName, notes: income.notes || '-', amount: Number(income.amount || 0), createdBy: income.creator?.fullName || '-' }))} loadAll={loadAllIncomes} title="Daftar Pendapatan Lain-lain" fileName="pendapatan-lain-lain" subtitle={`Pencarian: ${searchQuery || 'Semua pendapatan'}.`} isLoading={isLoading} columns={[
+                { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'Bank/Metode', key: 'bank', width: 24 },
+                { header: 'Nama Pembeli', key: 'buyer', width: 30 }, { header: 'Keterangan', key: 'notes', width: 42 },
+                { header: 'Jumlah', key: 'amount', format: 'currency', width: 20 }, { header: 'Dicatat Oleh', key: 'createdBy', width: 26 },
+              ]} />
             </div>
           </div>
 

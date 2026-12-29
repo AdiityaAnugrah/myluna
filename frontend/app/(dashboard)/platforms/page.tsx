@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormFieldError, FormValidationSummary, errorInputClass } from '@/components/forms/FormValidationFeedback';
 import { cn } from '@/lib/utils';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
 
 
 export default function PlatformsPage() {
@@ -124,6 +125,10 @@ export default function PlatformsPage() {
           <h1 className="text-3xl font-bold mt-2 tracking-tight text-gradient">Platform Penjualan</h1>
           <p className="text-muted-foreground mt-1">Kelola channel penjualan Marketplace atau Toko Fisik.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <ExportExcelButton data={(platforms?.data || []).map((platform: any) => ({ name: platform.name, feePercentage: Number(platform.feePercentage || 0), status: platform.isActive ? 'Aktif' : 'Nonaktif' }))} title="Daftar Platform Penjualan" fileName="daftar-platform-penjualan" subtitle="Master platform dan persentase biaya." isLoading={isLoading} columns={[
+          { header: 'Platform', key: 'name', width: 32 }, { header: 'Biaya (%)', key: 'feePercentage', width: 16, format: 'number' }, { header: 'Status', key: 'status', width: 16 },
+        ]} />
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger asChild>
             <Button onClick={() => handleOpen()}>
@@ -191,6 +196,7 @@ export default function PlatformsPage() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Card className="animate-in [animation-delay:100ms] border-none shadow-none bg-transparent">

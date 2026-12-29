@@ -26,6 +26,8 @@ import { Plus, Pencil, Trash2, Eye, Loader2, AlertTriangle } from 'lucide-react'
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { purchasesApi } from '@/lib/api/purchases';
 
 
 export default function PurchasesPage() {
@@ -41,6 +43,23 @@ export default function PurchasesPage() {
   const [purchaseToDelete, setPurchaseToDelete] = useState<string | null>(null);
 
   const purchases = data?.data?.purchases || [];
+  const loadAllPurchases = async () => {
+    const first = await purchasesApi.getAll({ page: 1, limit: 500, status: statusFilter || undefined });
+    const rows = [...(first.data.purchases || [])];
+    for (let page = 2; page <= first.data.pagination.totalPages; page += 1) {
+      const result = await purchasesApi.getAll({ page, limit: 500, status: statusFilter || undefined });
+      rows.push(...(result.data.purchases || []));
+    }
+    return rows.map((purchase) => ({
+      number: purchase.purchaseNumber,
+      date: purchase.purchaseDate,
+      supplier: purchase.supplier?.name || '-',
+      items: purchase.items?.length || 0,
+      total: Number(purchase.totalAmount || 0),
+      status: purchase.status,
+      notes: purchase.notes || '-',
+    }));
+  };
 
   const handleDelete = (id: string) => {
     setPurchaseToDelete(id);
@@ -101,12 +120,19 @@ export default function PurchasesPage() {
           <h1 className="text-3xl font-bold tracking-tight text-gradient">Pesanan Pembelian</h1>
           <p className="text-muted-foreground mt-1">Kelola pesanan pembelian dari pemasok gudang.</p>
         </div>
-        <Link href="/purchases/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Pembelian Baru
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <ExportExcelButton data={purchases.map((purchase) => ({ number: purchase.purchaseNumber, date: purchase.purchaseDate, supplier: purchase.supplier?.name || '-', items: purchase.items?.length || 0, total: Number(purchase.totalAmount || 0), status: purchase.status, notes: purchase.notes || '-' }))} loadAll={loadAllPurchases} title="Daftar Pesanan Pembelian" fileName="daftar-pembelian" subtitle={`Status: ${statusFilter || 'Semua status'}.`} isLoading={isLoading} columns={[
+            { header: 'No. Pembelian', key: 'number', width: 24 }, { header: 'Tanggal', key: 'date', format: 'date', width: 22 },
+            { header: 'Supplier', key: 'supplier', width: 30 }, { header: 'Jumlah Item', key: 'items', format: 'number', width: 16 },
+            { header: 'Total', key: 'total', format: 'currency', width: 20 }, { header: 'Status', key: 'status', width: 18 }, { header: 'Catatan', key: 'notes', width: 38 },
+          ]} />
+          <Link href="/purchases/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Pembelian Baru
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="flex items-center gap-4">

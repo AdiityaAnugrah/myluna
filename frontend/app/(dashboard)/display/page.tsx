@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useCreateDisplayRequest, useCreateDisplayReturn, useDeleteDisplayRequest, useDisplayMovements, useDisplayProducts, useDisplayRequests, useDisplayReturnableProducts, useDisplayReturns, useDisplaySummary, useReviewDisplayRequest, useReviewDisplayRequestsBulk, useUpdateDisplayReturnStatus } from '@/lib/hooks/useDisplay';
 import type { DisplayProduct, DisplayRequestStatus, DisplayReturn, DisplayReturnStatus } from '@/types';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { displayApi } from '@/lib/api/display';
 
 type DisplayTab = 'products' | 'requests' | 'returns' | 'letter' | 'history';
 type DisplayFilter = 'all' | 'ready-to-sell' | 'has-display';
@@ -94,6 +96,38 @@ export default function DisplaySystemPage() {
   const requestRows = requests.data?.data ?? [];
   const returnRows = returns.data?.data ?? [];
   const movementRows = movements.data?.data ?? [];
+  const loadAllDisplayProducts = async () => {
+    const params = { page: 1, limit: 500, search: search || undefined, scope: displayFilter };
+    const first = await displayApi.getProducts(params);
+    const rows = [...(first.data?.products || [])];
+    for (let current = 2; current <= (first.data?.pagination?.totalPages || 1); current += 1) {
+      const next = await displayApi.getProducts({ ...params, page: current });
+      rows.push(...(next.data?.products || []));
+    }
+    return rows.map((product) => ({ sku: product.sku, name: product.name, unit: product.unit, salesStock: Number(product.salesStock || 0), displayStock: Number(product.displayUsed ?? product.stock ?? 0), available: Number(product.displayAvailable || 0), status: product.isDiscontinued ? 'Tidak aktif' : 'Aktif' }));
+  };
+  const displayExport: { title: string; fileName: string; isLoading: boolean; data: any[]; columns: any[] } = (() => {
+    if (activeTab === 'products') return {
+      title: 'Data Produk Display', fileName: 'data-produk-display', isLoading: products.isLoading,
+      data: productRows.map((product) => ({ sku: product.sku, name: product.name, unit: product.unit, salesStock: Number(product.salesStock || 0), displayStock: Number(product.displayUsed ?? product.stock ?? 0), available: Number(product.displayAvailable || 0), status: product.isDiscontinued ? 'Tidak aktif' : 'Aktif' })),
+      columns: [{ header: 'SKU', key: 'sku', width: 22 }, { header: 'Produk', key: 'name', width: 34 }, { header: 'Satuan', key: 'unit', width: 14 }, { header: 'Stok Jual', key: 'salesStock', format: 'number', width: 16 }, { header: 'Slot Terpakai', key: 'displayStock', format: 'number', width: 18 }, { header: 'Slot Tersedia', key: 'available', format: 'number', width: 18 }, { header: 'Status', key: 'status', width: 18 }],
+    };
+    if (activeTab === 'requests') return {
+      title: 'Pengajuan Sistem Display', fileName: 'pengajuan-display', isLoading: requests.isLoading,
+      data: requestRows.map((request) => ({ number: request.requestNumber || request.id, date: request.createdAt, product: request.product?.name || '-', type: statusLabel(request.type), quantity: request.quantity, requester: request.requester?.fullName || '-', status: statusLabel(request.status), reason: request.reason })),
+      columns: [{ header: 'No. Pengajuan', key: 'number', width: 24 }, { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'Produk', key: 'product', width: 34 }, { header: 'Jenis', key: 'type', width: 22 }, { header: 'Jumlah', key: 'quantity', format: 'number', width: 14 }, { header: 'Pemohon', key: 'requester', width: 24 }, { header: 'Status', key: 'status', width: 18 }, { header: 'Alasan', key: 'reason', width: 42 }],
+    };
+    if (activeTab === 'returns') return {
+      title: 'Retur Display', fileName: 'retur-display', isLoading: returns.isLoading,
+      data: returnRows.map((item) => ({ number: item.letterNumber, date: item.letterDate, recipient: item.recipientName, address: item.recipientAddress, products: item.items?.map((row) => row.productNameSnapshot).join(', ') || '-', status: statusLabel(item.status), carriedBy: item.carriedBy || '-', notes: item.notes || '-' })),
+      columns: [{ header: 'No. Surat', key: 'number', width: 24 }, { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'Penerima', key: 'recipient', width: 26 }, { header: 'Alamat', key: 'address', width: 42 }, { header: 'Produk', key: 'products', width: 42 }, { header: 'Status', key: 'status', width: 18 }, { header: 'Dibawa Oleh', key: 'carriedBy', width: 24 }, { header: 'Catatan', key: 'notes', width: 36 }],
+    };
+    return {
+      title: 'Riwayat Slot Display', fileName: 'riwayat-slot-display', isLoading: movements.isLoading,
+      data: movementRows.map((movement) => ({ date: movement.createdAt, product: movement.product?.sourceProduct?.name || movement.product?.name || '-', type: statusLabel(movement.type), before: movement.stockBefore, after: movement.stockAfter, notes: movement.notes || '-' })),
+      columns: [{ header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'Produk', key: 'product', width: 34 }, { header: 'Jenis Pergerakan', key: 'type', width: 24 }, { header: 'Sebelum', key: 'before', format: 'number', width: 16 }, { header: 'Sesudah', key: 'after', format: 'number', width: 16 }, { header: 'Catatan', key: 'notes', width: 42 }],
+    };
+  })();
   const selectedReturn = useMemo(() => returnRows.find((item) => item.id === selectedReturnId) ?? returnRows[0], [returnRows, selectedReturnId]);
   const [requestForm, setRequestForm] = useState({ productId: '', type: 'STOCK_IN', reason: '', notes: '' });
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
@@ -170,7 +204,7 @@ export default function DisplaySystemPage() {
   return <div className="space-y-5">
     <style jsx global>{`@page { size: A4; margin: 12mm; } @media print { body * { visibility: hidden; } #display-letter, #display-letter *, #display-request-preview, #display-request-preview * { visibility: visible; } #display-letter, #display-request-preview { position: absolute; left: 0; top: 0; width: 210mm !important; min-height: 297mm !important; height: auto !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; overflow: visible !important; } #display-request-preview thead { display: table-header-group; } #display-request-preview tr, .display-request-row, .display-request-signature { break-inside: avoid; page-break-inside: avoid; } .display-request-signature { margin-top: 18mm !important; } .no-print { display: none !important; } }`}</style>
     <Breadcrumbs items={[{ label: 'Sistem Display' }]} />
-    <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between animate-in"><div><div className="flex flex-wrap items-center gap-2"><h1 className="text-3xl font-bold tracking-tight">Sistem Display</h1><Badge variant="secondary">1 slot per produk</Badge></div><p className="mt-1 text-sm text-muted-foreground">{isAdmin ? 'Kelola pengajuan dan barang display dalam satu tempat.' : 'Pilih produk dan kirim pengajuan ke Admin.'}</p></div><div className="flex gap-2 no-print"><Badge variant="outline" className="h-9 px-3">{roleLabel(role)}</Badge>{isAdmin && pendingRequestCount > 0 && <Button onClick={() => setActiveTab('requests')}><ClipboardList className="mr-2 h-4 w-4" />Proses {pendingRequestCount} Pengajuan</Button>}</div></div>
+    <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between animate-in"><div><div className="flex flex-wrap items-center gap-2"><h1 className="text-3xl font-bold tracking-tight">Sistem Display</h1><Badge variant="secondary">1 slot per produk</Badge></div><p className="mt-1 text-sm text-muted-foreground">{isAdmin ? 'Kelola pengajuan dan barang display dalam satu tempat.' : 'Pilih produk dan kirim pengajuan ke Admin.'}</p></div><div className="flex flex-wrap gap-2 no-print"><Badge variant="outline" className="h-9 px-3">{roleLabel(role)}</Badge>{activeTab !== 'letter' && <ExportExcelButton data={displayExport.data} loadAll={activeTab === 'products' ? loadAllDisplayProducts : undefined} title={displayExport.title} fileName={displayExport.fileName} subtitle={`Data tab: ${tabs.find((tab) => tab.key === activeTab)?.label || activeTab}. Ekspor tetap mengikuti cakupan data role yang sedang login.`} isLoading={displayExport.isLoading} columns={displayExport.columns as any} />}{isAdmin && pendingRequestCount > 0 && <Button onClick={() => setActiveTab('requests')}><ClipboardList className="mr-2 h-4 w-4" />Proses {pendingRequestCount} Pengajuan</Button>}</div></div>
      <Card className="no-print"><CardContent className="grid grid-cols-2 gap-0 p-0 md:grid-cols-4"><Summary title="Produk" value={summary.data?.data?.totalProducts ?? totalProductCount} /><Summary title="Siap Dijual" value={readyToSellCount} /><Summary title="Sedang Display" value={activeDisplayCount} /><Summary title={isAdmin ? 'Perlu Diproses' : isAdminOrder ? 'Pending Semua Outlet' : 'Menunggu'} value={summary.data?.data?.pendingRequests ?? pendingRequestCount} highlight={(summary.data?.data?.pendingRequests ?? pendingRequestCount) > 0} /></CardContent></Card>
     <div className="no-print flex gap-1 overflow-x-auto rounded-xl border bg-muted/30 p-1">{tabs.filter((tab) => tab.visible !== false).map((tab) => { const Icon = tab.icon; return <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} className={cn('flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors', activeTab === tab.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}><Icon className="h-4 w-4" />{tab.label}{tab.count !== undefined && tab.count > 0 && <span className={cn('rounded-full px-1.5 py-0.5 text-[10px]', activeTab === tab.key ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{tab.count}</span>}</button>; })}</div>
     {activeTab === 'products' && <ProductsTab productRows={productRows} isLoading={products.isLoading} searchInput={searchInput} setSearchInput={setSearchInput} applySearch={applySearch} reset={() => { setSearch(''); setSearchInput(''); setProductPage(1); }} ensureSlotThenRequest={ensureSlotThenRequest} startReturn={startReturn} displayFilter={displayFilter} setDisplayFilter={setDisplayFilter} pagination={productPagination} setPage={setProductPage} setLimit={setProductLimit} />}

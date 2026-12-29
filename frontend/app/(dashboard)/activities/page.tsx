@@ -21,6 +21,8 @@ import {
   User, Clock, Monitor, Globe, Tag, ArrowRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { auditApi } from '@/lib/api/audit';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -318,6 +320,17 @@ export default function ActivitiesPage() {
   const allLogs: any[] = data?.data || [];
   const logs = selectedAction === 'all' ? allLogs : allLogs.filter((l: any) => l.action === selectedAction);
   const meta = data?.meta;
+  const loadAllAuditLogs = async () => {
+    const params = { page: 1, limit: 500, userId: selectedUser === 'all' ? undefined : selectedUser, startDate: startDate || undefined, endDate: endDate || undefined };
+    const first = await auditApi.getAll(params);
+    const records = [...first.data];
+    for (let current = 2; current <= first.meta.totalPages; current += 1) {
+      const next = await auditApi.getAll({ ...params, page: current });
+      records.push(...next.data);
+    }
+    return records.filter((log) => selectedAction === 'all' || log.action === selectedAction)
+      .map((log) => ({ date: log.createdAt, user: log.user?.name || '-', action: ACTION_LABEL[log.action] || log.action, entity: ENTITY_MAP[log.entity] || log.entity, summary: getSummary(log) }));
+  };
 
   const handleReset = () => {
     setSelectedUser('all');
@@ -334,11 +347,15 @@ export default function ActivitiesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="animate-in">
-        <h1 className="text-3xl font-bold tracking-tight text-gradient">Riwayat Aktivitas</h1>
-        <p className="text-muted-foreground mt-1">
-          Pantau semua aktivitas pengguna — klik baris untuk melihat detail perubahan.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between animate-in">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-gradient">Riwayat Aktivitas</h1>
+          <p className="text-muted-foreground mt-1">Pantau semua aktivitas pengguna — klik baris untuk melihat detail perubahan.</p>
+        </div>
+        <ExportExcelButton data={logs.map((log: any) => ({ date: log.createdAt, user: log.user?.name || '-', action: ACTION_LABEL[log.action] || log.action, entity: ENTITY_MAP[log.entity] || log.entity, summary: getSummary(log) }))} loadAll={loadAllAuditLogs} title="Riwayat Aktivitas" fileName="riwayat-aktivitas" subtitle={`Filter: ${selectedAction === 'all' ? 'Semua tindakan' : ACTION_LABEL[selectedAction] || selectedAction} • Periode: ${startDate || 'semua'} s.d. ${endDate || 'sekarang'}.`} isLoading={isLoading} columns={[
+          { header: 'Tanggal & Waktu', key: 'date', format: 'date', width: 24 }, { header: 'Pengguna', key: 'user', width: 30 },
+          { header: 'Tindakan', key: 'action', width: 20 }, { header: 'Modul', key: 'entity', width: 24 }, { header: 'Ringkasan', key: 'summary', width: 56 },
+        ]} />
       </div>
 
       {/* Filters */}

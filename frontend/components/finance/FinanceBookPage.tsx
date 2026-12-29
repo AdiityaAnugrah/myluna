@@ -34,6 +34,8 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { useFeatures } from '@/lib/hooks/useFeatures';
 import { useFinancialSummary } from '@/lib/hooks/useFinancial';
 import { cn } from '@/lib/utils';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { financialApi } from '@/lib/api/financial';
 
 type BookMode = 'sales' | 'cost';
 
@@ -241,6 +243,18 @@ export function FinanceBookPage({ mode }: { mode: BookMode }) {
     ),
     [transactions, mode, pagination.openingBalance, pagination.openingMonthKey]
   );
+  const loadAllBookRows = async () => {
+    const params = { ...(hasCompleteDateRange ? { startDate, endDate } : {}), page: 1, limit: 500, bookMode: mode } as const;
+    const first: any = await financialApi.getSummary(params);
+    const allTransactions = [...(first.data?.transactions || [])];
+    const pages = first.data?.pagination?.totalPages || 1;
+    for (let current = 2; current <= pages; current += 1) {
+      const next: any = await financialApi.getSummary({ ...params, page: current });
+      allTransactions.push(...(next.data?.transactions || []));
+    }
+    return buildRows(allTransactions, mode, Number(first.data?.pagination?.openingBalance || 0), first.data?.pagination?.openingMonthKey || null)
+      .map((row) => ({ date: row.date, invoice: row.invoiceNumber || '-', description: row.description, debit: Number(row.debit || 0), credit: Number(row.credit || 0), balance: Number(row.balance || 0), type: row.statusLabel }));
+  };
   const pageBookTotals = useMemo(() => {
     const totalDebit = rows.reduce((sum, row) => sum + Number(row.debit || 0), 0);
     const totalCredit = rows.reduce((sum, row) => sum + Number(row.credit || 0), 0);
@@ -331,6 +345,13 @@ export function FinanceBookPage({ mode }: { mode: BookMode }) {
             </div>
           </div>
         </div>
+
+        <ExportExcelButton data={rows.map((row) => ({ date: row.date, invoice: row.invoiceNumber || '-', description: row.description, debit: Number(row.debit || 0), credit: Number(row.credit || 0), balance: Number(row.balance || 0), type: row.statusLabel }))} loadAll={loadAllBookRows} title={pageTitle} fileName={mode === 'sales' ? 'buku-penjualan' : 'buku-biaya'} subtitle={`Periode: ${startDate || 'saldo awal'} s.d. ${endDate || 'sekarang'}.`} isLoading={isLoading || !canLoadData} columns={[
+          { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'No. Invoice', key: 'invoice', width: 24 },
+          { header: 'Keterangan', key: 'description', width: 42 }, { header: 'Debit', key: 'debit', format: 'currency', width: 20 },
+          { header: 'Kredit', key: 'credit', format: 'currency', width: 20 }, { header: 'Saldo', key: 'balance', format: 'currency', width: 20 },
+          { header: 'Jenis/Status', key: 'type', width: 22 },
+        ]} />
 
         <Card className="border-border/60">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">

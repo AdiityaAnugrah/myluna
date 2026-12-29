@@ -52,6 +52,8 @@ import { isUserLikeRole } from '@/lib/utils/roles';
 import { notify } from '@/lib/notify';
 import { getComplaintStatusBadgeClass, getComplaintStatusLabel } from '@/lib/constants/workflowStatus';
 import { Complaint, ComplaintResolutionType, ComplaintStatus, ComplaintType, Sale } from '@/types';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { complaintsApi } from '@/lib/api/complaints';
 import {
   AlertTriangle,
   CalendarDays,
@@ -291,6 +293,24 @@ export default function ComplaintsPage() {
   const totalComplaints = complaintPagination?.total ?? 0;
   const totalPages = complaintPagination?.totalPages ?? 1;
   const safeCurrentPage = complaintPagination?.page ?? currentPage;
+  const loadAllComplaints = async () => {
+    const params = {
+      page: 1, limit: 500, status: statusFilter === 'all' ? undefined : statusFilter,
+      search: debouncedSearchFilter || undefined, scope: statusFilter === 'all' ? complaintScope : undefined,
+      sort: complaintSort,
+    } as const;
+    const first = await complaintsApi.getAll(params);
+    const rows = [...(first.data.complaints || [])];
+    for (let current = 2; current <= first.data.pagination.totalPages; current += 1) {
+      const next = await complaintsApi.getAll({ ...params, page: current });
+      rows.push(...(next.data.complaints || []));
+    }
+    return rows.map((complaint) => ({
+      number: complaint.complaintNumber, date: complaint.complaintDate, sale: complaint.saleNumberSnapshot,
+      customer: complaint.customerNameSnapshot || '-', type: complaint.complaintType || '-', status: getComplaintStatusLabel(complaint.status),
+      resolution: complaint.resolutionType || '-', reason: complaint.reason,
+    }));
+  };
 
   const selectedSaleStillExists = useMemo(() => {
     if (!selectedSale) return false;
@@ -466,6 +486,12 @@ export default function ComplaintsPage() {
             Komplen untuk pesanan yang sudah diproses, selesai, atau sudah pelunasan.
           </p>
         </div>
+        <ExportExcelButton data={complaints.map((complaint) => ({ number: complaint.complaintNumber, date: complaint.complaintDate, sale: complaint.saleNumberSnapshot, customer: complaint.customerNameSnapshot || '-', type: complaint.complaintType || '-', status: getComplaintStatusLabel(complaint.status), resolution: complaint.resolutionType || '-', reason: complaint.reason }))} loadAll={loadAllComplaints} title="Daftar Komplen" fileName="daftar-komplen" subtitle={`Cakupan: ${statusFilter === 'all' ? complaintScope : 'Status terpilih'} • Pencarian: ${debouncedSearchFilter || 'Semua'}.`} isLoading={complaintsQuery.isLoading} columns={[
+          { header: 'No. Komplen', key: 'number', width: 22 }, { header: 'Tanggal', key: 'date', format: 'date', width: 22 },
+          { header: 'No. Penjualan', key: 'sale', width: 24 }, { header: 'Pelanggan', key: 'customer', width: 28 },
+          { header: 'Jenis', key: 'type', width: 18 }, { header: 'Status', key: 'status', width: 30 },
+          { header: 'Keputusan', key: 'resolution', width: 22 }, { header: 'Alasan', key: 'reason', width: 42 },
+        ]} />
       </div>
 
       {canCreate && (

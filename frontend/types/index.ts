@@ -155,6 +155,8 @@ export interface StockMovement {
   productId: string;
   type: 'IN' | 'OUT' | 'ADJUSTMENT';
   quantity: number;
+  stockBefore?: number | null;
+  stockAfter?: number | null;
   reference: string | null;
   notes: string | null;
   createdBy: string;

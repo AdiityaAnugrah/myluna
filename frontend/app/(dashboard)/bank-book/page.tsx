@@ -52,6 +52,8 @@ import { Pagination } from '@/components/ui/pagination';
 import { useBankBookCandidates, useBankBookEntries, useCreateBankBookEntry } from '@/lib/hooks/useBankBook';
 import { useAuthStore } from '@/lib/stores/auth';
 import { cn } from '@/lib/utils';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { bankBookApi } from '@/lib/api/bankBook';
 
 type BankBookRow = {
   id: string;
@@ -137,6 +139,20 @@ export default function BankBookPage() {
     { page: 1, limit: 10 },
     { enabled: isAdmin }
   );
+  const loadAllBankBookEntries = async () => {
+    const first: any = await bankBookApi.getEntries({ page: 1, limit: 500 });
+    const rows = [...(first.data?.entries || [])];
+    for (let current = 2; current <= (first.data?.pagination?.totalPages || 1); current += 1) {
+      const next: any = await bankBookApi.getEntries({ page: current, limit: 500 });
+      rows.push(...(next.data?.entries || []));
+    }
+    return rows.map((entry: any) => ({
+      bank: entry.bankName, periodStart: entry.startDate, periodEnd: entry.endDate,
+      bankAmount: Number(entry.bankAmount || 0), invoiceCount: entry.items?.length || 0,
+      invoices: (entry.items || []).map((item: any) => item.invoiceNumber || item.candidate?.invoiceNumber || '-').join(', '),
+      processedBy: entry.creator?.fullName || '-', notes: entry.notes || '-',
+    }));
+  };
 
   const rows = useMemo<BankBookRow[]>(() => {
     const candidates = ((candidatesData as any)?.data?.candidates || []).map((candidate: any) => ({
@@ -670,11 +686,19 @@ export default function BankBookPage() {
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
           <CardTitle className="text-lg">Riwayat Buku Bank</CardTitle>
           <CardDescription>
             Hasil rekonsiliasi tersimpan lengkap dengan range tanggal, bank, nominal, invoice terpilih, admin pemroses, dan catatan.
           </CardDescription>
+          </div>
+          <ExportExcelButton data={(((entriesData as any)?.data?.entries || []) as any[]).map((entry: any) => ({ bank: entry.bankName, periodStart: entry.startDate, periodEnd: entry.endDate, bankAmount: Number(entry.bankAmount || 0), invoiceCount: entry.items?.length || 0, invoices: (entry.items || []).map((item: any) => item.invoiceNumber || item.candidate?.invoiceNumber || '-').join(', '), processedBy: entry.creator?.fullName || '-', notes: entry.notes || '-' }))} loadAll={loadAllBankBookEntries} title="Rekonsiliasi Buku Bank" fileName="rekonsiliasi-buku-bank" subtitle="Riwayat rekonsiliasi dana dan invoice yang tersimpan." isLoading={isLoadingEntries} columns={[
+            { header: 'Bank', key: 'bank', width: 22 }, { header: 'Periode Mulai', key: 'periodStart', format: 'date', width: 22 },
+            { header: 'Periode Akhir', key: 'periodEnd', format: 'date', width: 22 }, { header: 'Nominal Bank', key: 'bankAmount', format: 'currency', width: 20 },
+            { header: 'Jumlah Invoice', key: 'invoiceCount', format: 'number', width: 18 }, { header: 'Invoice', key: 'invoices', width: 48 },
+            { header: 'Diproses Oleh', key: 'processedBy', width: 26 }, { header: 'Catatan', key: 'notes', width: 38 },
+          ]} />
         </CardHeader>
         <CardContent>
           {isLoadingEntries ? (

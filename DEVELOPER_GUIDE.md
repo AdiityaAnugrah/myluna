@@ -126,6 +126,25 @@ Controller berada di `backend/src/controllers/`; API wrapper di `frontend/lib/ap
 | Fitur/pengaturan | `/features`, `/system-settings` | `feature.controller.ts`, `systemSetting.controller.ts` | `features.ts`, `systemSettings.ts` | `/dev`, `/settings` |
 | Integrasi website | `/integrations` | `webOrderIntegration.controller.ts`, `websiteCatalogue.controller.ts` | alur server ke server | tidak ada halaman wajib |
 
+### Ekspor Excel
+
+- Ekspor tersedia untuk daftar operasional dan laporan: produk, kategori, supplier,
+  penjualan, pembelian, pergerakan stok, Komplen, Retur, Display, pinjam barang,
+  pelunasan, Buku Bank, pendapatan lain, biaya, platform, jasa pengiriman, pengguna,
+  persetujuan, riwayat aktivitas, analitik penjualan, buku penjualan/biaya, dan
+  ringkasan/laporan keuangan.
+- Workbook konsisten memakai judul dan metadata laporan, header berkontras tinggi,
+  zebra rows, lebar kolom yang disesuaikan, filter Excel, freeze header, serta
+  format tanggal/angka/Rupiah dan pengaturan cetak sesuai jenis laporan.
+- Halaman berpaginasi mengekspor seluruh hasil filter dengan membaca seluruh halaman
+  dari API bila endpoint menyediakan metadata paginasi. Pada Display, tab Riwayat
+  mengikuti batas 100 pergerakan yang juga digunakan tabel halaman.
+- Ekspor memakai endpoint dan akses data yang sama dengan role yang sedang login;
+  tombol tidak menambah izin API atau mengubah data operasional.
+- Form input, halaman detail tunggal, profil, dan pengaturan sistem tidak memiliki
+  daftar laporan tersendiri untuk diekspor. Cetak surat jalan tetap memakai alur
+  cetak yang tersedia pada fitur Display.
+
 ### Interpretasi angka analitik
 
 - Penjualan bruto memakai `sales.totalAmount` berdasarkan tanggal penjualan; kredit

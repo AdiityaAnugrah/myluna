@@ -41,6 +41,7 @@ import { ChangeRequest } from '@/types';
 import { formatRoleLabel } from '@/lib/utils/roleLabel';
 import { FormFieldError, FormValidationSummary, errorInputClass } from '@/components/forms/FormValidationFeedback';
 import { cn } from '@/lib/utils';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
 
 const parsePayload = (payload: any): any => {
   if (typeof payload !== 'string') return payload;
@@ -292,6 +293,21 @@ export default function ApprovalsPage() {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <div className="flex justify-end">
+          {activeTab === 'master' ? (
+            <ExportExcelButton data={(masterRequests.data?.data || []).map((request: any) => ({ date: request.createdAt, entity: request.entityType, action: request.requestType, requester: request.requester?.fullName || '-', status: request.status, reason: request.rejectionReason || request.payload?.reason || '-', reference: request.entityId || request.id }))} title="Antrean Persetujuan Data Master" fileName="antrean-persetujuan-data-master" subtitle="Permintaan perubahan data master yang terlihat pada tab ini." isLoading={masterRequests.isLoading} columns={[
+              { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'Jenis Data', key: 'entity', width: 20 },
+              { header: 'Aksi', key: 'action', width: 18 }, { header: 'Pemohon', key: 'requester', width: 28 },
+              { header: 'Status', key: 'status', width: 18 }, { header: 'Referensi', key: 'reference', width: 40 }, { header: 'Catatan', key: 'reason', width: 40 },
+            ]} />
+          ) : (
+            <ExportExcelButton data={(statusRequests.data?.data || []).map((request: any) => ({ date: request.createdAt, product: request.product?.name || '-', sku: request.product?.sku || '-', requestedStatus: request.requestedStatus, requester: request.requester?.fullName || '-', status: request.status, reason: request.reason || request.rejectionReason || '-' }))} title="Antrean Persetujuan Status Produk" fileName="antrean-persetujuan-status-produk" subtitle="Permintaan aktivasi/nonaktif produk yang terlihat pada tab ini." isLoading={statusRequests.isLoading} columns={[
+              { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'SKU', key: 'sku', width: 22 },
+              { header: 'Produk', key: 'product', width: 34 }, { header: 'Status Diminta', key: 'requestedStatus', width: 20 },
+              { header: 'Pemohon', key: 'requester', width: 28 }, { header: 'Status Pengajuan', key: 'status', width: 20 }, { header: 'Alasan', key: 'reason', width: 42 },
+            ]} />
+          )}
+        </div>
         <TabsList>
           <TabsTrigger value="master" className="relative">
             Perubahan Data Master

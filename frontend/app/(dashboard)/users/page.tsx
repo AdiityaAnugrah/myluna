@@ -30,6 +30,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { formatDistanceToNow } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { formatRoleLabel } from '@/lib/utils/roleLabel';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { api } from '@/lib/api';
 
 function formatDuration(seconds: number) {
   if (!seconds) return '0j 0m';
@@ -70,6 +72,16 @@ export default function UsersPage() {
 
   const { data, isLoading } = useUsers({ page, limit: 10, search });
   const deleteMutation = useDeleteUser();
+  const userRows = data?.data?.users || [];
+  const loadAllUsers = async () => {
+    const first = await api.get<import('@/types').PaginatedResponse<User>>('/users', { params: { page: 1, limit: 500, search: search || undefined } });
+    const rows = [...(first.data.data.users || [])];
+    for (let current = 2; current <= first.data.data.pagination.totalPages; current += 1) {
+      const next = await api.get<import('@/types').PaginatedResponse<User>>('/users', { params: { page: current, limit: 500, search: search || undefined } });
+      rows.push(...(next.data.data.users || []));
+    }
+    return rows.map((account) => ({ name: account.fullName, username: account.username, email: account.email, role: account.role?.name || '-', status: account.isActive ? 'Aktif' : 'Nonaktif', createdAt: account.createdAt }));
+  };
 
   const handleDelete = (id: string) => {
     setUserToDelete(id);
@@ -106,10 +118,17 @@ export default function UsersPage() {
           <h1 className="text-3xl font-bold tracking-tight text-gradient">Pengguna</h1>
           <p className="text-muted-foreground mt-1">Kelola akses dan peran pengguna sistem.</p>
         </div>
-        <Button onClick={handleCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add User
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportExcelButton data={userRows.map((account) => ({ name: account.fullName, username: account.username, email: account.email, role: account.role?.name || '-', status: account.isActive ? 'Aktif' : 'Nonaktif', createdAt: account.createdAt }))} loadAll={loadAllUsers} title="Daftar Pengguna" fileName="daftar-pengguna" subtitle={`Pencarian: ${search || 'Semua pengguna'}. Ekspor mengikuti hak akses akun saat ini.`} isLoading={isLoading} columns={[
+            { header: 'Nama', key: 'name', width: 30 }, { header: 'Username', key: 'username', width: 22 },
+            { header: 'Email', key: 'email', width: 34 }, { header: 'Role', key: 'role', width: 22 },
+            { header: 'Status', key: 'status', width: 16 }, { header: 'Dibuat', key: 'createdAt', format: 'date', width: 22 },
+          ]} />
+          <Button onClick={handleCreate}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add User
+          </Button>
+        </div>
       </div>
 
       <div className="flex items-center gap-4 animate-in [animation-delay:100ms]">

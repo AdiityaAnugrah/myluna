@@ -1,8 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import ExcelJS from 'exceljs';
 import { useStockMovements } from '@/lib/hooks/useStock';
 import { useProducts } from '@/lib/hooks/useProducts';
+import { stockApi } from '@/lib/api/stock';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -33,7 +36,9 @@ import {
   Filter,
   Calendar,
   Eye,
-  Loader2
+  Loader2,
+  Download,
+  FileSpreadsheet
 } from 'lucide-react';
 import { format } from 'date-fns';
 import Link from 'next/link';
@@ -55,6 +60,7 @@ export default function StockPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [selectedMovement, setSelectedMovement] = useState<any>(null);
+  const [isExporting, setIsExporting] = useState(false);
   const itemsPerPage = 50;
 
   const { data, isLoading } = useStockMovements({ 
@@ -126,6 +132,155 @@ export default function StockPage() {
     setIsDetailModalOpen(true);
   };
 
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+
+    try {
+      const filters = {
+        type: typeFilter || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate ? `${endDate}T23:59:59` : undefined,
+        limit: 500,
+        page: 1,
+      };
+      const firstPage = await stockApi.getMovements(filters);
+      const exportMovements = [...(firstPage.data?.movements || [])];
+      const totalPages = firstPage.data?.pagination?.totalPages || 1;
+
+      for (let page = 2; page <= totalPages; page += 1) {
+        const response = await stockApi.getMovements({ ...filters, page });
+        exportMovements.push(...(response.data?.movements || []));
+      }
+
+      if (exportMovements.length === 0) {
+        toast.info('Tidak ada pergerakan stok pada filter yang dipilih.');
+        return;
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'MyLuna';
+      workbook.subject = 'Laporan pergerakan stok';
+      workbook.created = new Date();
+      const worksheet = workbook.addWorksheet('Pergerakan Stok', {
+        views: [{ state: 'frozen', ySplit: 10 }],
+        pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+      });
+      worksheet.columns = [
+        { key: 'date', width: 22 },
+        { key: 'sku', width: 20 },
+        { key: 'product', width: 34 },
+        { key: 'unit', width: 12 },
+        { key: 'type', width: 22 },
+        { key: 'quantity', width: 16 },
+        { key: 'stockBefore', width: 16 },
+        { key: 'stockAfter', width: 16 },
+        { key: 'reference', width: 28 },
+        { key: 'notes', width: 44 },
+      ];
+
+      worksheet.mergeCells('A1:J1');
+      worksheet.getCell('A1').value = 'LAPORAN PERGERAKAN STOK';
+      worksheet.getCell('A1').font = { name: 'Aptos Display', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
+      worksheet.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB45309' } };
+      worksheet.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      worksheet.getRow(1).height = 36;
+      worksheet.mergeCells('A2:J2');
+      worksheet.getCell('A2').value = 'Riwayat mutasi persediaan berdasarkan filter pada halaman Stok.';
+      worksheet.getCell('A2').font = { size: 10, color: { argb: 'FF64748B' }, italic: true };
+      worksheet.getRow(2).height = 22;
+      worksheet.mergeCells('A4:B4');
+      worksheet.getCell('A4').value = `Periode: ${startDate || 'Semua tanggal'} s.d. ${endDate || 'hari ini'}`;
+      worksheet.mergeCells('C4:E4');
+      worksheet.getCell('C4').value = `Tipe: ${typeFilter ? (typeFilter === 'IN' ? 'Stok Masuk' : typeFilter === 'OUT' ? 'Stok Keluar' : 'Penyesuaian') : 'Semua tipe'}`;
+      worksheet.mergeCells('F4:J4');
+      worksheet.getCell('F4').value = `Diekspor: ${format(new Date(), 'dd MMM yyyy, HH:mm')}`;
+      worksheet.getRow(4).font = { size: 10, color: { argb: 'FF334155' } };
+
+      const totalIn = exportMovements.reduce((sum, movement) => sum + (movement.type === 'IN' ? Math.abs(Number(movement.quantity) || 0) : 0), 0);
+      const totalOut = exportMovements.reduce((sum, movement) => sum + (movement.type === 'OUT' ? Math.abs(Number(movement.quantity) || 0) : 0), 0);
+      const totalAdjustment = exportMovements.reduce((sum, movement) => sum + (movement.type === 'ADJUSTMENT' ? Number(movement.quantity) || 0 : 0), 0);
+      const summaryTiles = [
+        { range: 'A7:B7', label: 'TOTAL TRANSAKSI', value: exportMovements.length, color: 'FF1E293B' },
+        { range: 'C7:D7', label: 'STOK MASUK', value: totalIn, color: 'FF15803D' },
+        { range: 'E7:F7', label: 'STOK KELUAR', value: totalOut, color: 'FFB91C1C' },
+        { range: 'G7:J7', label: 'NET PENYESUAIAN', value: totalAdjustment, color: 'FF1D4ED8' },
+      ];
+      summaryTiles.forEach(({ range, label, value, color }) => {
+        const [firstCell] = range.split(':');
+        worksheet.mergeCells(range);
+        const cell = worksheet.getCell(firstCell);
+        cell.value = `${label}  •  ${value.toLocaleString('id-ID')}`;
+        cell.font = { size: 10, bold: true, color: { argb: color } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = { bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
+      });
+      worksheet.getRow(7).height = 30;
+
+      const headerRow = worksheet.getRow(10);
+      headerRow.values = ['Tanggal & Waktu', 'SKU', 'Produk', 'Satuan', 'Jenis Pergerakan', 'Jumlah', 'Stok Sebelum', 'Stok Sesudah', 'Referensi', 'Catatan'];
+      headerRow.height = 28;
+      headerRow.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = { bottom: { style: 'medium', color: { argb: 'FFB45309' } } };
+      });
+
+      exportMovements.forEach((movement, index) => {
+        const qty = Number(movement.quantity) || 0;
+        const signedQuantity = movement.type === 'IN' ? Math.abs(qty) : movement.type === 'OUT' ? -Math.abs(qty) : qty;
+        const row = worksheet.addRow({
+          date: new Date(movement.createdAt),
+          sku: movement.product?.sku || '-',
+          product: movement.product?.name || '-',
+          unit: movement.product?.unit || '-',
+          type: movement.type === 'IN' ? 'Stok Masuk' : movement.type === 'OUT' ? 'Stok Keluar' : 'Penyesuaian',
+          quantity: signedQuantity,
+          stockBefore: movement.stockBefore ?? null,
+          stockAfter: movement.stockAfter ?? null,
+          reference: movement.reference || '-',
+          notes: movement.notes || '-',
+        });
+        row.height = 22;
+        row.eachCell((cell, columnNumber) => {
+          cell.font = { size: 10, color: { argb: 'FF334155' } };
+          cell.alignment = { vertical: 'middle', wrapText: columnNumber === 10 };
+          cell.border = { bottom: { style: 'hair', color: { argb: 'FFE2E8F0' } } };
+          if (index % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        });
+        row.getCell(1).numFmt = 'dd mmm yyyy hh:mm';
+        row.getCell(6).numFmt = '+#,##0;-#,##0;0';
+        row.getCell(6).font = { size: 10, bold: true, color: { argb: signedQuantity > 0 ? 'FF15803D' : signedQuantity < 0 ? 'FFB91C1C' : 'FF334155' } };
+        row.getCell(7).numFmt = '#,##0;[Red]-#,##0;0';
+        row.getCell(8).numFmt = '#,##0;[Red]-#,##0;0';
+      });
+      worksheet.autoFilter = { from: 'A10', to: `J${10 + exportMovements.length}` };
+      worksheet.views = [{ state: 'frozen', ySplit: 10, xSplit: 0 }];
+      worksheet.pageSetup.printTitlesRow = '1:10';
+      worksheet.pageSetup.margins = { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+      worksheet.headerFooter.oddFooter = '&LMyLuna • Laporan Pergerakan Stok&RHalaman &P dari &N';
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `laporan-pergerakan-stok-${format(new Date(), 'yyyyMMdd-HHmm')}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      toast.success(`Laporan Excel berhasil dibuat (${exportMovements.length.toLocaleString('id-ID')} transaksi).`);
+    } catch (error) {
+      console.error('Gagal mengekspor pergerakan stok:', error);
+      toast.error('Laporan stok gagal diekspor. Coba lagi beberapa saat.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in">
@@ -133,12 +288,19 @@ export default function StockPage() {
           <h1 className="text-3xl font-bold tracking-tight text-gradient text-orange-600">Pergerakan Stok</h1>
           <p className="text-muted-foreground mt-1">Lacak semua pergerakan stok dan transaksi gudang</p>
         </div>
-        <Link href="/stock/all">
-          <Button variant="outline" className="border-orange-500 text-orange-600 hover:bg-orange-50">
-            <Package className="mr-2 h-4 w-4" />
-            Stok Keseluruhan
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={handleExport} disabled={isExporting || isLoading} className="border-emerald-600 text-emerald-700 hover:bg-emerald-50">
+            {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-2 h-4 w-4" />}
+            {isExporting ? 'Menyusun Excel...' : 'Export Excel'}
+            {!isExporting && <Download className="ml-2 h-4 w-4" />}
           </Button>
-        </Link>
+          <Link href="/stock/all">
+            <Button variant="outline" className="border-orange-500 text-orange-600 hover:bg-orange-50">
+              <Package className="mr-2 h-4 w-4" />
+              Stok Keseluruhan
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Filter Bar */}

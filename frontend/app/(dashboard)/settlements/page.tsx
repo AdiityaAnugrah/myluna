@@ -47,6 +47,8 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from 'sonner';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { settlementApi } from '@/lib/api/settlements';
 
 export default function SettlementsPage() {
   const router = useRouter();
@@ -126,6 +128,26 @@ export default function SettlementsPage() {
 
   const settlements = (data as any)?.data?.settlements || [];
   const pagination = (data as any)?.data?.pagination;
+  const loadAllSettlements = async () => {
+    const params = {
+      page: 1, limit: 500, status: status === 'all' ? undefined : status,
+      startDate: startDate || undefined, endDate: endDate || undefined,
+      search: debouncedSearch || undefined, sortBy,
+      ...(responsibleUserId !== 'all' ? { responsibleUserId } : {}),
+    };
+    const first: any = await settlementApi.getAll(params);
+    const rows = [...(first.data?.settlements || [])];
+    const pages = first.data?.pagination?.totalPages || 1;
+    for (let current = 2; current <= pages; current += 1) {
+      const next: any = await settlementApi.getAll({ ...params, page: current });
+      rows.push(...(next.data?.settlements || []));
+    }
+    return rows.map((item: any) => {
+      const sale = item.sale || item;
+      const settlement = item.settlement || item;
+      return { invoice: sale.saleNumber || '-', customer: sale.customerName || '-', saleDate: sale.saleDate || sale.processedAt || '', settlementDate: settlement.settlementDate || '', gross: Number(sale.totalAmount || 0), net: Number(settlement.netAmount || 0), status: settlement.settlementDate ? 'Lunas' : 'Menunggu pelunasan', platform: sale.platform || '-' };
+    });
+  };
 
   const getDaysSinceProcessed = (processedAt: string) => {
     return differenceInDays(new Date(), new Date(processedAt));
@@ -220,7 +242,13 @@ export default function SettlementsPage() {
           </p>
         </div>
         {user?.role !== 'TCP' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportExcelButton data={settlements.map((item: any) => { const sale = item.sale || item; const settlement = item.settlement || item; return { invoice: sale.saleNumber || '-', customer: sale.customerName || '-', saleDate: sale.saleDate || sale.processedAt || '', settlementDate: settlement.settlementDate || '', gross: Number(sale.totalAmount || 0), net: Number(settlement.netAmount || 0), status: settlement.settlementDate ? 'Lunas' : 'Menunggu pelunasan', platform: sale.platform || '-' }; })} loadAll={loadAllSettlements} title="Laporan Pelunasan Penjualan" fileName="laporan-pelunasan" subtitle={`Status: ${status} • Periode: ${startDate || 'semua'} s.d. ${endDate || 'sekarang'} • Pencarian: ${debouncedSearch || 'Semua'}.`} isLoading={isLoading} columns={[
+              { header: 'No. Penjualan', key: 'invoice', width: 24 }, { header: 'Pelanggan', key: 'customer', width: 26 },
+              { header: 'Tanggal Penjualan', key: 'saleDate', format: 'date', width: 22 }, { header: 'Tanggal Pelunasan', key: 'settlementDate', format: 'date', width: 22 },
+              { header: 'Penjualan Bruto', key: 'gross', format: 'currency', width: 20 }, { header: 'Dana Bersih', key: 'net', format: 'currency', width: 20 },
+              { header: 'Status', key: 'status', width: 22 }, { header: 'Platform', key: 'platform', width: 20 },
+            ]} />
             {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' || user?.role === 'DEV') && (
               <Button
                 variant="outline"

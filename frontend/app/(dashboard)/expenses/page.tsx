@@ -49,6 +49,8 @@ import { FormFieldError, FormValidationSummary, errorInputClass, errorSelectClas
 import { cn } from '@/lib/utils';
 import { isUserLikeRole } from '@/lib/utils/roles';
 import { toast } from 'sonner';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { expenseApi } from '@/lib/api/expense';
 
 const EXPENSE_CATEGORIES = [
   { value: 'SHIPPING', label: 'Ongkir', color: 'bg-blue-100 text-blue-800' },
@@ -115,6 +117,23 @@ export default function ExpensesPage() {
 
   const getCategoryLabel = (category: string) => {
     return EXPENSE_CATEGORIES.find(c => c.value === category)?.label || category;
+  };
+
+  const loadAllExpenses = async () => {
+    const params = { page: 1, limit: 500, category: categoryFilter || undefined, startDate: startDate || undefined, endDate: endDate || undefined };
+    const first: any = await expenseApi.getAll(params);
+    const firstData = first.data?.data || first.data;
+    const rows = [...(firstData?.expenses || [])];
+    const totalPages = firstData?.pagination?.totalPages || 1;
+    for (let current = 2; current <= totalPages; current += 1) {
+      const result: any = await expenseApi.getAll({ ...params, page: current });
+      const resultData = result.data?.data || result.data;
+      rows.push(...(resultData?.expenses || []));
+    }
+    return rows.map((expense: any) => ({
+      date: expense.expenseDate, category: getCategoryLabel(expense.category), description: expense.description,
+      amount: Number(expense.amount || 0), notes: expense.notes || '-',
+    }));
   };
 
   const getCategoryColor = (category: string) => {
@@ -231,10 +250,17 @@ export default function ExpensesPage() {
           <h1 className="text-3xl font-bold">Biaya Operasional</h1>
           <p className="text-gray-600 mt-1">Kelola biaya operasional (ongkir, gaji, sewa, dll)</p>
         </div>
-        <Button onClick={() => handleOpenDialog()}>
-          <Plus className="mr-2 h-4 w-4" />
-          Tambah Biaya
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportExcelButton data={expenses.map((expense: any) => ({ date: expense.expenseDate, category: getCategoryLabel(expense.category), description: expense.description, amount: Number(expense.amount || 0), notes: expense.notes || '-' }))} loadAll={loadAllExpenses} title="Laporan Biaya Operasional" fileName="laporan-biaya-operasional" subtitle={`Filter kategori: ${categoryFilter ? getCategoryLabel(categoryFilter) : 'Semua'} • Periode: ${startDate || 'awal'} s.d. ${endDate || 'sekarang'}.`} isLoading={isLoading} columns={[
+            { header: 'Tanggal', key: 'date', format: 'date', width: 22 }, { header: 'Kategori', key: 'category', width: 22 },
+            { header: 'Deskripsi', key: 'description', width: 38 }, { header: 'Jumlah', key: 'amount', format: 'currency', width: 20 },
+            { header: 'Catatan', key: 'notes', width: 42 },
+          ]} />
+          <Button onClick={() => handleOpenDialog()}>
+            <Plus className="mr-2 h-4 w-4" />
+            Tambah Biaya
+          </Button>
+        </div>
       </div>
 
       {/* Filter Card */}

@@ -12,6 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { inventoryLoanApi } from '@/lib/api/inventoryLoans';
 import { useProducts } from '@/lib/hooks/useProducts';
 import {
   useAdjustCenterStock,
@@ -167,6 +169,22 @@ export default function InventoryLoansPage() {
     centerStocks.forEach((row) => map.set(`${row.productId}::${row.variantName || ''}`, Number(row.stock || 0)));
     return map;
   }, [centerStocks]);
+
+  const loadAllLoans = async () => {
+    const params = { page: 1, limit: 500, status: statusFilter || undefined, direction: 'FROM_CENTER', search: search || undefined };
+    const first = await inventoryLoanApi.getAll(params);
+    const rows = [...(first.data.loans || [])];
+    for (let current = 2; current <= first.data.pagination.totalPages; current += 1) {
+      const next = await inventoryLoanApi.getAll({ ...params, page: current });
+      rows.push(...(next.data.loans || []));
+    }
+    return rows.map((loan) => ({
+      number: loan.loanNumber, date: loan.loanDate, borrower: loan.borrowerName, destination: loan.targetName,
+      status: loan.status, itemCount: loan.items?.length || 0,
+      quantity: loan.items?.reduce((sum, item) => sum + Number(item.quantity || 0), 0) || 0,
+      returnedAt: loan.returnedAt || '-', notes: loan.notes || '-',
+    }));
+  };
 
   const resetForm = () => {
     setForm({
@@ -521,6 +539,13 @@ export default function InventoryLoansPage() {
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">Pinjam Barang</h1>
             <p className="mt-1 max-w-3xl text-muted-foreground">Kelola peminjaman barang dari Pusat/TCP ke toko dengan tanda tangan digital dan form cetak. Pengiriman barang toko ke pusat masuk alur retur/stok keluar.</p>
           </div>
+          <ExportExcelButton data={loans.map((loan: any) => ({ number: loan.loanNumber, date: loan.loanDate, borrower: loan.borrowerName, destination: loan.targetName, status: loan.status, itemCount: loan.items?.length || 0, quantity: loan.items?.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0) || 0, returnedAt: loan.returnedAt || '-', notes: loan.notes || '-' }))} loadAll={loadAllLoans} title="Daftar Pinjam Barang" fileName="daftar-pinjam-barang" subtitle={`Arah: Pusat ke toko • Status: ${statusFilter || 'Semua'}${search ? ` • Pencarian: ${search}` : ''}.`} isLoading={isLoading} columns={[
+            { header: 'No. Pinjaman', key: 'number', width: 22 }, { header: 'Tanggal', key: 'date', format: 'date', width: 22 },
+            { header: 'Peminjam', key: 'borrower', width: 26 }, { header: 'Tujuan', key: 'destination', width: 26 },
+            { header: 'Status', key: 'status', width: 16 }, { header: 'Jenis Barang', key: 'itemCount', format: 'number', width: 16 },
+            { header: 'Total Unit', key: 'quantity', format: 'number', width: 14 }, { header: 'Tanggal Kembali', key: 'returnedAt', format: 'date', width: 22 },
+            { header: 'Catatan', key: 'notes', width: 38 },
+          ]} />
         </div>
       </div>
 

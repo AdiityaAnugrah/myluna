@@ -16,6 +16,8 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Pencil, Trash2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ExportExcelButton } from '@/components/ui/export-excel-button';
+import { supplierApi } from '@/lib/api/suppliers';
 
 
 export default function SuppliersPage() {
@@ -27,6 +29,19 @@ export default function SuppliersPage() {
 
 
   const suppliers = data?.data?.suppliers || [];
+  const loadAllSuppliers = async () => {
+    const first = await supplierApi.getAll({ search, page: 1, limit: 500 });
+    const rows = [...(first.data?.suppliers || [])];
+    const pages = first.data?.pagination?.totalPages || 1;
+    for (let page = 2; page <= pages; page += 1) {
+      const result = await supplierApi.getAll({ search, page, limit: 500 });
+      rows.push(...(result.data?.suppliers || []));
+    }
+    return rows.map((supplier) => ({
+      name: supplier.name, contact: supplier.contact, phone: supplier.phone,
+      email: supplier.email || '-', address: supplier.address || '-', status: supplier.isActive ? 'Aktif' : 'Nonaktif',
+    }));
+  };
 
   const handleDelete = (id: string) => {
     setSupplierToDelete(id);
@@ -48,12 +63,19 @@ export default function SuppliersPage() {
           <h1 className="text-3xl font-bold tracking-tight text-gradient">Suppliers</h1>
           <p className="text-muted-foreground mt-1">Kelola data supplier barang gudang.</p>
         </div>
-        <Link href="/suppliers/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Tambah Supplier
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <ExportExcelButton data={suppliers.map((supplier: any) => ({ name: supplier.name, contact: supplier.contact, phone: supplier.phone, email: supplier.email || '-', address: supplier.address || '-', status: supplier.isActive ? 'Aktif' : 'Nonaktif' }))} loadAll={loadAllSuppliers} title="Daftar Supplier" fileName="daftar-supplier" subtitle={`Data supplier${search ? ` • pencarian: ${search}` : ''}.`} isLoading={isLoading} columns={[
+            { header: 'Nama Supplier', key: 'name', width: 32 }, { header: 'Kontak', key: 'contact', width: 24 },
+            { header: 'Telepon', key: 'phone', width: 20 }, { header: 'Email', key: 'email', width: 30 },
+            { header: 'Alamat', key: 'address', width: 42 }, { header: 'Status', key: 'status', width: 16 },
+          ]} />
+          <Link href="/suppliers/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Tambah Supplier
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="flex items-center gap-4 animate-in [animation-delay:100ms]">
