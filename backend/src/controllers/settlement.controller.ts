@@ -8,6 +8,7 @@ import { auditService } from '../services/audit.service';
 import { assertUserDateIsToday, getLocalDateString } from '../utils/dateGuard';
 import { getSettlementConfirmationDateBasis } from '../services/systemSetting.service';
 import { isUserLikeRole } from '../utils/roles';
+import { calculateSettlementAmountBreakdown } from '../utils/settlementAmount';
 
 export const settlementController = {
   async getAll(req: Request, res: Response, next: NextFunction): Promise<any> {
@@ -106,11 +107,33 @@ export const settlementController = {
             : [['processedAt', 'ASC']],
         });
 
+        const saleIds = rows.map((sale) => sale.id);
+        const returnCredits = saleIds.length > 0
+          ? await SaleReturn.findAll({
+              attributes: ['saleId', 'receivableCreditAmount'],
+              where: {
+                saleId: { [Op.in]: saleIds },
+                status: SaleReturnStatus.DAMAGED,
+              },
+              raw: true,
+            })
+          : [];
+        const returnCreditBySale = new Map<string, number>();
+        returnCredits.forEach((record: any) => {
+          returnCreditBySale.set(
+            record.saleId,
+            (returnCreditBySale.get(record.saleId) || 0) + Number(record.receivableCreditAmount || 0),
+          );
+        });
+
         return successResponse(
           res,
           {
-            settlements: rows.map(sale => ({
-              sale,
+            settlements: rows.map((sale) => ({
+              sale: {
+                ...sale.get({ plain: true }),
+                settlementReceivableCreditAmount: returnCreditBySale.get(sale.id) || 0,
+              },
               needsSettlement: true,
               daysSinceProcessed: Math.floor(
                 (Date.now() - new Date(sale.processedAt!).getTime()) / (1000 * 60 * 60 * 24)
@@ -245,6 +268,7 @@ export const settlementController = {
 
     try {
       const { saleId, netAmount, settlementDate, notes } = req.body;
+      const requestedPlatformDeduction = Number(req.body.deductionAmount ?? 0);
 
       assertUserDateIsToday(req.user?.roleName, settlementDate, 'Tanggal pelunasan');
 
@@ -262,7 +286,12 @@ export const settlementController = {
         where: { saleId, status: SaleReturnStatus.DAMAGED },
         transaction,
       }) || 0);
-      const adjustedGrossAmount = Math.max(parseFloat(sale.totalAmount as any) - receivableCredit, 0);
+      const amountBreakdown = calculateSettlementAmountBreakdown(
+        Number(sale.totalAmount),
+        receivableCredit,
+        requestedPlatformDeduction,
+      );
+      const adjustedGrossAmount = amountBreakdown.grossAmount;
       if (adjustedGrossAmount <= 0) {
         throw new AppError('Penjualan ini sudah tertutup oleh retur; tidak ada piutang untuk dilunasi', 400);
       }
@@ -287,13 +316,12 @@ export const settlementController = {
       }
 
       // Validate net amount
-      const netAmountNum = parseFloat(netAmount);
-      const totalAmountNum = adjustedGrossAmount;
-      if (!netAmount || netAmountNum <= 0) {
+      const netAmountNum = Number(netAmount);
+      if (!netAmount || !Number.isFinite(netAmountNum) || netAmountNum <= 0) {
         throw new AppError('Net amount must be greater than 0', 400);
       }
-      if (netAmountNum > totalAmountNum) {
-        throw new AppError('Dana bersih tidak boleh melebihi Total Penjualan kotor', 400);
+      if (netAmountNum > amountBreakdown.amountAfterPlatformDeduction) {
+        throw new AppError('Dana bersih tidak boleh melebihi total setelah potongan platform', 400);
       }
 
       // Handle file upload if present
@@ -313,6 +341,9 @@ export const settlementController = {
           settlementDate: new Date(settlementDate),
           proofDocument,
           notes: notes || null,
+          deductionAmount: requestedPlatformDeduction > 0 ? requestedPlatformDeduction.toFixed(2) : null,
+          deductionReason: requestedPlatformDeduction > 0 ? 'Potongan platform' : null,
+          deductionType: requestedPlatformDeduction > 0 ? 'PLATFORM' : null,
           createdBy: req.user!.id,
         },
         { transaction }

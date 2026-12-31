@@ -145,7 +145,7 @@ export default function SettlementsPage() {
     return rows.map((item: any) => {
       const sale = item.sale || item;
       const settlement = item.settlement || item;
-      return { invoice: sale.saleNumber || '-', customer: sale.customerName || '-', saleDate: sale.saleDate || sale.processedAt || '', settlementDate: settlement.settlementDate || '', gross: Number(sale.totalAmount || 0), net: Number(settlement.netAmount || 0), status: settlement.settlementDate ? 'Lunas' : 'Menunggu pelunasan', platform: sale.platform || '-' };
+      return { invoice: sale.saleNumber || '-', customer: sale.customerName || '-', saleDate: sale.saleDate || sale.processedAt || '', settlementDate: settlement.settlementDate || '', gross: Number(sale.totalAmount || 0), platformDeduction: Number(settlement.deductionAmount || 0), net: Number(settlement.netAmount || 0), status: settlement.settlementDate ? 'Lunas' : 'Menunggu pelunasan', platform: sale.platform || '-' };
     });
   };
 
@@ -243,10 +243,10 @@ export default function SettlementsPage() {
         </div>
         {user?.role !== 'TCP' && (
           <div className="flex flex-wrap items-center gap-2">
-            <ExportExcelButton data={settlements.map((item: any) => { const sale = item.sale || item; const settlement = item.settlement || item; return { invoice: sale.saleNumber || '-', customer: sale.customerName || '-', saleDate: sale.saleDate || sale.processedAt || '', settlementDate: settlement.settlementDate || '', gross: Number(sale.totalAmount || 0), net: Number(settlement.netAmount || 0), status: settlement.settlementDate ? 'Lunas' : 'Menunggu pelunasan', platform: sale.platform || '-' }; })} loadAll={loadAllSettlements} title="Laporan Pelunasan Penjualan" fileName="laporan-pelunasan" subtitle={`Status: ${status} • Periode: ${startDate || 'semua'} s.d. ${endDate || 'sekarang'} • Pencarian: ${debouncedSearch || 'Semua'}.`} isLoading={isLoading} columns={[
+            <ExportExcelButton data={settlements.map((item: any) => { const sale = item.sale || item; const settlement = item.settlement || item; return { invoice: sale.saleNumber || '-', customer: sale.customerName || '-', saleDate: sale.saleDate || sale.processedAt || '', settlementDate: settlement.settlementDate || '', gross: Number(sale.totalAmount || 0), platformDeduction: Number(settlement.deductionAmount || 0), net: Number(settlement.netAmount || 0), status: settlement.settlementDate ? 'Lunas' : 'Menunggu pelunasan', platform: sale.platform || '-' }; })} loadAll={loadAllSettlements} title="Laporan Pelunasan Penjualan" fileName="laporan-pelunasan" subtitle={`Status: ${status} • Periode: ${startDate || 'semua'} s.d. ${endDate || 'sekarang'} • Pencarian: ${debouncedSearch || 'Semua'}.`} isLoading={isLoading} columns={[
               { header: 'No. Penjualan', key: 'invoice', width: 24 }, { header: 'Pelanggan', key: 'customer', width: 26 },
               { header: 'Tanggal Penjualan', key: 'saleDate', format: 'date', width: 22 }, { header: 'Tanggal Pelunasan', key: 'settlementDate', format: 'date', width: 22 },
-              { header: 'Penjualan Bruto', key: 'gross', format: 'currency', width: 20 }, { header: 'Dana Bersih', key: 'net', format: 'currency', width: 20 },
+              { header: 'Penjualan Bruto', key: 'gross', format: 'currency', width: 20 }, { header: 'Potongan Platform', key: 'platformDeduction', format: 'currency', width: 20 }, { header: 'Dana Bersih', key: 'net', format: 'currency', width: 20 },
               { header: 'Status', key: 'status', width: 22 }, { header: 'Platform', key: 'platform', width: 20 },
             ]} />
             {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' || user?.role === 'DEV') && (
@@ -455,6 +455,7 @@ export default function SettlementsPage() {
                                             <div className="text-right">
                                                 <span className="text-[10px] text-muted-foreground block">Bersih</span>
                                                 <span className="font-bold text-[12px] text-green-600 dark:text-green-400">{formatCurrency(settlement.netAmount)}</span>
+                                                {Number(settlement.deductionAmount || 0) > 0 && <span className="mt-0.5 block text-[10px] text-muted-foreground">Potongan platform {formatCurrency(settlement.deductionAmount)}</span>}
                                             </div>
                                         )}
                                     </div>
@@ -636,9 +637,10 @@ export default function SettlementsPage() {
                             </TableCell>
                             <TableCell className="text-right">
                                 {isSettled && settlement ? (
-                                <span className="font-semibold text-green-600 dark:text-green-400">
-                                    {formatCurrency(settlement.netAmount)}
-                                </span>
+                                <div>
+                                    <span className="font-semibold text-green-600 dark:text-green-400">{formatCurrency(settlement.netAmount)}</span>
+                                    {Number(settlement.deductionAmount || 0) > 0 && <span className="block text-xs text-muted-foreground">Potongan platform {formatCurrency(settlement.deductionAmount)}</span>}
+                                </div>
                                 ) : (
                                 <span className="text-muted-foreground">-</span>
                                 )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCreateSettlement } from '@/lib/hooks/useSettlements';
 import { useAuthStore } from '@/lib/stores/auth';
 import { notify } from '@/lib/notify';
@@ -45,6 +45,7 @@ export function SettlementFormDialog({
   onSuccess,
 }: SettlementFormDialogProps) {
   const [netAmount, setNetAmount] = useState('');
+  const [platformDeduction, setPlatformDeduction] = useState('');
   const [settlementDate, setSettlementDate] = useState(getTodayDateInputValue());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -52,6 +53,21 @@ export function SettlementFormDialog({
   const { user } = useAuthStore();
   const isUser = isUserLikeRole(user?.role);
   const today = getTodayDateInputValue();
+  const totalAmount = Number(sale?.totalAmount || 0);
+  const receivableCreditAmount = Number(sale?.settlementReceivableCreditAmount || 0);
+  const grossAfterReturnCredit = Math.max(totalAmount - receivableCreditAmount, 0);
+  const platformDeductionAmount = Number(platformDeduction || 0);
+  const amountAfterPlatformDeduction = Math.max(grossAfterReturnCredit - platformDeductionAmount, 0);
+  const netAmountNum = Number(netAmount || 0);
+
+  useEffect(() => {
+    if (!open) return;
+    setNetAmount('');
+    setPlatformDeduction('');
+    setSettlementDate(getTodayDateInputValue());
+    setSubmitAttempted(false);
+    setConfirmOpen(false);
+  }, [open, sale?.id]);
 
   // Format currency for display
   const formatCurrency = (value: string | number) => {
@@ -102,10 +118,16 @@ export function SettlementFormDialog({
       return;
     }
 
-    const totalAmountNum = parseFloat(sale.totalAmount || '0');
-    if (parseFloat(netAmount) > totalAmountNum) {
-      notify.warning('Dana bersih melebihi total penjualan', {
-        description: 'Periksa kembali nominal yang diterima sebelum menyimpan pelunasan.',
+    if (platformDeductionAmount > grossAfterReturnCredit) {
+      notify.warning('Potongan platform melebihi total penjualan', {
+        description: 'Nominal potongan tidak boleh melebihi sisa tagihan setelah kredit retur.',
+      });
+      return;
+    }
+
+    if (Number(netAmount) > amountAfterPlatformDeduction) {
+      notify.warning('Dana bersih melebihi total setelah potongan', {
+        description: 'Sesuaikan Dana Bersih dengan nilai penjualan setelah potongan platform.',
       });
       return;
     }
@@ -119,6 +141,7 @@ export function SettlementFormDialog({
     formData.append('saleId', sale.id);
     formData.append('invoiceNumber', sale.saleNumber || '');
     formData.append('netAmount', netAmount);
+    formData.append('deductionAmount', String(platformDeductionAmount));
     formData.append('settlementDate', isUser ? today : settlementDate);
 
     createMutation.mutate(formData, {
@@ -137,16 +160,16 @@ export function SettlementFormDialog({
 
   if (!sale) return null;
 
-  const totalAmount = parseFloat(sale.totalAmount || '0');
-  const netAmountNum = parseFloat(netAmount || '0');
-  const difference = totalAmount - netAmountNum;
+  const difference = amountAfterPlatformDeduction - netAmountNum;
 
   const isFormValid = netAmountNum > 0 && 
                       !!settlementDate && 
-                      netAmountNum <= totalAmount;
+                      platformDeductionAmount <= grossAfterReturnCredit &&
+                      netAmountNum <= amountAfterPlatformDeduction;
   const missingFields = [
     ...(!netAmount || netAmountNum <= 0 ? ['Dana Bersih'] : []),
-    ...(netAmountNum > totalAmount ? ['Dana Bersih melebihi total penjualan'] : []),
+    ...(platformDeductionAmount > grossAfterReturnCredit ? ['Potongan Platform melebihi sisa tagihan setelah retur'] : []),
+    ...(netAmountNum > amountAfterPlatformDeduction ? ['Dana Bersih melebihi total setelah potongan'] : []),
     ...(!settlementDate ? ['Tanggal Pelunasan'] : []),
   ];
 
@@ -181,6 +204,37 @@ export function SettlementFormDialog({
               </div>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="platformDeduction">Potongan Platform <span className="font-normal text-muted-foreground">(opsional)</span></Label>
+              <Input
+                id="platformDeduction"
+                inputMode="numeric"
+                value={platformDeduction ? formatCurrency(platformDeduction) : ''}
+                onChange={(event) => setPlatformDeduction(parseRupiah(event.target.value))}
+                placeholder="Rp 0"
+                aria-invalid={submitAttempted && platformDeductionAmount > grossAfterReturnCredit ? true : undefined}
+                className={cn(submitAttempted && platformDeductionAmount > grossAfterReturnCredit && errorInputClass)}
+              />
+              <FormFieldError message={submitAttempted && platformDeductionAmount > grossAfterReturnCredit ? 'Potongan platform tidak boleh melebihi sisa tagihan setelah kredit retur.' : undefined} />
+              <p className="text-xs text-muted-foreground">Isi hanya jika ada potongan dari platform. Kosongkan jika tidak ada.</p>
+            </div>
+
+            <div className="rounded-lg border border-orange-200 bg-orange-50/70 p-3 dark:border-orange-900 dark:bg-orange-950/20">
+              {receivableCreditAmount > 0 && (
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="text-muted-foreground">Sisa setelah kredit retur:</span>
+                  <span className="font-medium">{formatCurrency(grossAfterReturnCredit)}</span>
+                </div>
+              )}
+              <div className="mb-1 flex justify-between text-sm">
+                <span className="text-muted-foreground">Potongan platform:</span>
+                <span className="font-medium">− {formatCurrency(platformDeductionAmount)}</span>
+              </div>
+              <div className="flex justify-between border-t border-orange-200 pt-2 text-sm dark:border-orange-900">
+                <span className="text-muted-foreground">Total setelah potongan platform:</span>
+                <span className="font-bold text-foreground">{formatCurrency(amountAfterPlatformDeduction)}</span>
+              </div>
+            </div>
 
 
             {/* Net Amount Input */}
@@ -194,15 +248,15 @@ export function SettlementFormDialog({
                 onChange={handleAmountChange}
                 placeholder="Rp 0"
                 required
-                aria-invalid={submitAttempted && (!netAmount || netAmountNum <= 0 || netAmountNum > totalAmount) ? true : undefined}
-                className={cn('text-lg font-semibold', submitAttempted && (!netAmount || netAmountNum <= 0 || netAmountNum > totalAmount) && errorInputClass)}
+                aria-invalid={submitAttempted && (!netAmount || netAmountNum <= 0 || netAmountNum > amountAfterPlatformDeduction) ? true : undefined}
+                className={cn('text-lg font-semibold', submitAttempted && (!netAmount || netAmountNum <= 0 || netAmountNum > amountAfterPlatformDeduction) && errorInputClass)}
               />
               <FormFieldError
                 message={
                   submitAttempted && (!netAmount || netAmountNum <= 0)
                     ? 'Dana bersih wajib diisi dan harus lebih dari 0.'
-                    : submitAttempted && netAmountNum > totalAmount
-                      ? 'Dana bersih melebihi total penjualan.'
+                    : submitAttempted && netAmountNum > amountAfterPlatformDeduction
+                      ? 'Dana bersih melebihi total setelah potongan platform.'
                       : undefined
                 }
               />
@@ -215,7 +269,7 @@ export function SettlementFormDialog({
             {netAmountNum > 0 && (
               <div className="bg-primary/10 border border-primary/20 p-3 rounded-lg">
                 <div className="flex justify-between items-center">
-                  <span className="text-sm font-medium text-foreground">Selisih:</span>
+                  <span className="text-sm font-medium text-foreground">Sisa setelah potongan:</span>
                   <span className={`font-bold ${difference >= 0 ? 'text-orange-600' : 'text-red-600'}`}>
                     {formatCurrency(Math.abs(difference))}
                     {difference < 0 && ' (Dana bersih lebih besar!)'}
@@ -295,7 +349,25 @@ export function SettlementFormDialog({
                     <span className="font-semibold">{sale.saleNumber || '-'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Dana Bersih:</span>
+                    <span className="text-muted-foreground">Total Penjualan (Kotor):</span>
+                    <span className="font-semibold">{formatCurrency(totalAmount)}</span>
+                  </div>
+                  {receivableCreditAmount > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Kredit retur:</span>
+                      <span className="font-semibold">− {formatCurrency(receivableCreditAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Potongan Platform:</span>
+                    <span className="font-semibold">− {formatCurrency(platformDeductionAmount)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Total setelah potongan:</span>
+                    <span className="font-semibold">{formatCurrency(amountAfterPlatformDeduction)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Dana Bersih diterima:</span>
                     <span className="font-semibold text-green-600 dark:text-green-400">{formatCurrency(netAmount)}</span>
                   </div>
                   <div className="flex justify-between">

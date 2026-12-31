@@ -178,9 +178,14 @@ fitur tersambung end-to-end; telusuri pemanggil sebelum memakai atau mengaktifka
 - **Penjualan dan stok:** perubahan sale dapat memengaruhi produk, varian, dan
   `StockMovement`. Periksa create, reject, cancel, edit, dan retur sebagai satu
   rangkaian; hindari pengurangan/pemulihan stok dua kali saat retry.
-- **Settlement:** create memeriksa sale `PROCESSED`, lalu mengubahnya ke `SETTLED`
-  dalam transaksi. Ada confirmation request dan Buku Bank; jangan menyamakan
-  pencatatan order dengan dana sudah diterima.
+- **Settlement:** create memeriksa sale `PROCESSED`, mengurangi kredit piutang retur
+  yang berlaku, lalu mengizinkan potongan platform opsional sebelum memvalidasi dana
+  bersih. Potongan kosong berarti nol; jika diisi, dana bersih tidak boleh melebihi
+  total setelah potongan. `grossAmount` tetap menyimpan nilai sebelum potongan
+  platform untuk rekonsiliasi gross-net; `deductionAmount`/`deductionType=PLATFORM`
+  menyimpan potongan eksplisit. Create mengubah sale menjadi `SETTLED` dalam
+  transaksi. Endpoint confirmation request terpisah masih tersedia; jangan
+  menyamakan pencatatan order dengan dana sudah diterima.
 - **Identitas barang:** pertahankan UUID produk/varian. Baca service
   `productVariantIdentity.service.ts` dan `websiteProductIdentity.service.ts`.
 - **Identitas order website:** nomor internal baru memakai namespace `LWEB-`;
